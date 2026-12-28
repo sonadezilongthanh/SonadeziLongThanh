@@ -1297,8 +1297,8 @@ function zoomBDToiVung_(p, chuaPanel) {
  * ★ V6.0 — Nhãn bản đồ kiểu bản đồ số:
  *  • Cỡ chữ cố định trên màn hình (cụm 14px, lô lớn 13px, lô nhỏ 12px, dòng phụ 10.5px),
  *    không to nhỏ theo kích thước lô; phóng to bản đồ thì chữ giữ nguyên cỡ.
- *  • Ưu tiên cụm và lô lớn; nhãn nào không vừa lô hoặc đè lên nhãn đã đặt thì tạm ẩn,
- *    phóng to sẽ hiện thêm.
+ *  • Luôn hiện đủ tên: lô nhỏ thì chữ thu nhỏ cho vừa lô (tối thiểu 6px), nên không đè
+ *    sang lô bên cạnh; phóng to bản đồ chữ lớn dần lên tới cỡ chuẩn.
  */
 let _henNhanBD = 0;
 function capNhatNhanBD_() {
@@ -1332,37 +1332,38 @@ function datNhanBD_() {
     d.wp = d.p ? d.p.getComputedTextLength() : 0;
   });
 
-  // (2) Đặt nhãn theo thứ tự ưu tiên, bỏ nhãn chồng lên nhau
-  ds.sort(function (a, b) { return (b.cum - a.cum) || (b.dt - a.dt); });
-  const daDat = [], dem = 4 / tyLe;
-  const cham = function (r) {
-    return daDat.some(function (q) { return r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]; });
-  };
-  const hop = function (x, y1, y2, rong) { return [x - rong / 2 - dem, y1 - dem, x + rong / 2 + dem, y2 + dem]; };
+  // (2) Luôn hiện đủ tên: thu nhỏ chữ cho vừa lô (tối thiểu 6px trên màn hình)
+  const MIN = 6 / tyLe, MIN_PHU = 7 / tyLe;
   let soAn = 0;
   ds.forEach(function (d) {
-    const vuaRong = d.wm <= d.w * 1.2 || d.cum;
-    const vuaCao  = d.fs * 0.9 <= d.h;
-    // thử 2 dòng (tên + dòng phụ)
-    if (d.p && vuaRong && d.wp <= d.w * 1.05 && (d.fs + d.fsP * 1.3) <= d.h) {
-      const yM = d.cy - d.fsP * 0.25, yP = yM + d.fsP * 1.35;
-      const r = hop(d.cx, yM - d.fs * 0.8, yP + d.fsP * 0.25, Math.max(d.wm, d.wp));
-      if (!cham(r)) {
-        d.m.setAttribute('y', yM); d.p.setAttribute('y', yP); daDat.push(r); return;
-      }
+    const moiDv = d.wm / d.fs;                        // độ dài chữ trên mỗi đơn vị cỡ chữ
+    let fs = d.cum ? d.fs : Math.min(d.fs, (d.w * 0.9) / Math.max(moiDv, 0.01), d.h * 0.55);
+    fs = Math.max(fs, MIN);
+    if (fs < 9 / tyLe) soAn++;                        // chữ rất nhỏ → gợi ý phóng to
+    d.m.style.fontSize = fs + 'px';
+    d.m.style.strokeWidth = Math.min(3 / tyLe, fs * 0.28) + 'px';
+    // dòng phụ (tên khách thuê / số trống): chỉ hiện khi đủ chỗ và đọc được
+    let fsP = 0;
+    if (d.p) {
+      fsP = Math.min(d.fsP, fs * 0.85, (d.w * 0.92) / Math.max(d.wp / d.fsP, 0.01));
+      if (fsP < MIN_PHU || (fs + fsP * 1.3) > d.h * 0.9) fsP = 0;
     }
-    if (d.p) d.p.classList.add('an');
-    // 1 dòng
-    const yM = d.cy + d.fs * 0.35;
-    const r = hop(d.cx, yM - d.fs * 0.8, yM + d.fs * 0.2, d.wm);
-    if (vuaRong && vuaCao && !cham(r)) { d.m.setAttribute('y', yM); daDat.push(r); return; }
-    d.m.classList.add('an'); soAn++;
+    if (fsP) {
+      const yM = d.cy - fsP * 0.25, yP = yM + fsP * 1.35;
+      d.m.setAttribute('y', yM);
+      d.p.setAttribute('y', yP);
+      d.p.style.fontSize = fsP + 'px';
+      d.p.style.strokeWidth = Math.min(2.5 / tyLe, fsP * 0.28) + 'px';
+    } else {
+      d.m.setAttribute('y', d.cy + fs * 0.35);
+      if (d.p) d.p.classList.add('an');
+    }
   });
 
-  const anChinh = ds.length > 0 && soAn * 3 > ds.length;
+  const anChinh = ds.length > 0 && soAn * 3 > ds.length;   // nhiều tên đang rất nhỏ
   const goiY = document.getElementById('goiYZoomBD');
   if (goiY && !goiY.dataset.tam) {
-    goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để xem thêm tên lô' : '';
+    goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để đọc tên lô rõ hơn' : '';
     goiY.classList.toggle('hien', anChinh);
   }
 }
