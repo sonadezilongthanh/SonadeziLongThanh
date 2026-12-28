@@ -2538,6 +2538,7 @@ function dongPanel() {
   const pn = document.getElementById('panelChiTiet');
   const lp = document.getElementById('lopPhu');
   boHighlight();
+  if (typeof zoomBDKhoiPhuc_ === 'function') zoomBDKhoiPhuc_();   // ★ V6.0: thu bản đồ về như trước khi bấm lô
 
   // ★ V4.6 — không có Motion: giữ cơ chế CSS cũ
   if (!panelCoMotion_() || pn.classList.contains('an')) {

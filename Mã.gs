@@ -295,6 +295,27 @@ function layIdAnhTheoTen_(ten) {
   return id || '';
 }
 
+/**
+ * ★ V6.0 — Ảnh bản đồ tổng KCN Long Thành đã xoá chữ đen cũ.
+ *  Mặc định tra tệp "MASTER_V6.png" trong thư mục ảnh bản đồ (hoặc tên/link
+ *  khai báo ở khoá AnhMasterKCN_V6 của DM_CauHinh). Khi chưa có tệp, chỉ đọc
+ *  lại thư mục tối đa 10 phút/lần để không làm chậm mỗi lần mở app.
+ */
+function anhMasterV6_(khaiBao) {
+  const ten = String(khaiBao || 'MASTER_V6.png').trim();
+  if (/drive\.google\.com|^(https?:|data:)/i.test(ten)) return chuanHoaAnhDrive_(ten);
+  const k = ten.toLowerCase();
+  let id = docBangAnhBanDo_(false)[k];
+  if (!id) {
+    const bo = CacheService.getScriptCache();
+    if (!bo.get('DA_TIM_ANH_V6')) {
+      bo.put('DA_TIM_ANH_V6', '1', 600);
+      id = docBangAnhBanDo_(true)[k];
+    }
+  }
+  return id ? ('https://drive.google.com/thumbnail?id=' + id + '&sz=w2400') : '';
+}
+
 /** Chuyển link Drive / tên file -> URL ảnh nhúng được vào <img> */
 function chuanHoaAnhDrive_(link) {
   if (!link) return '';
@@ -437,6 +458,8 @@ function layNguoiDungTuPhien_(p) {
   ID_THU_MUC_ANH_DANG_DUNG_ = String(cauHinh.IdThuMucAnhBanDo || '').trim();
   delete cauHinh.IdThuMucAnhBanDo;
   cauHinh.AnhMasterKCN = chuanHoaAnhDrive_(cauHinh.AnhMasterKCN);
+  // ★ V6.0: bản đồ tổng đã xoá tên công ty in sẵn (chưa có tệp → trả rỗng, app dùng ảnh cũ)
+  cauHinh.AnhMasterKCN_V6 = anhMasterV6_(cauHinh.AnhMasterKCN_V6);
   // ★ V5.0: ảnh bản đồ tổng CCN Long Phước 1
   cauHinh.AnhMasterKCN_LP = chuanHoaAnhDrive_(cauHinh.AnhMasterKCN_LP);
 
@@ -514,6 +537,7 @@ const COT_HIEN_KHACH = [
 const KHOA_CAU_HINH_KHACH = [
   'AnhMasterKCN', 'ViewBoxMaster', 'BrochureChungKCN',
   'AnhMasterKCN_LP', 'ViewBoxMaster_LP',                      // ★ V5.0
+  'AnhMasterKCN_V6',                                          // ★ V6.0
   'LinkHoSoKCN', 'LinkHoSoKCN_VI', 'LinkHoSoKCN_EN', 'LinkHoSoKCN_ZH',
   'LinkHoSoKCN_LP', 'LinkHoSoKCN_LP_VI', 'LinkHoSoKCN_LP_EN', 'LinkHoSoKCN_LP_ZH'   // ★ V5.1.1
 ];

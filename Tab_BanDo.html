@@ -138,7 +138,8 @@ const MA_CUM_KCN = 'KCN';   // mã đặc biệt: vẽ thẳng trên bản đồ
  *  Thêm KCN mới: chỉ cần bổ sung 1 dòng vào DS_KCN bên dưới.
  ***********************************************************************/
 const DS_KCN = [
-  { ma: 'LT', ten: 'KCN Long Thành',   khoaAnh: 'AnhMasterKCN',    khoaViewBox: 'ViewBoxMaster'    },
+  { ma: 'LT', ten: 'KCN Long Thành',   khoaAnh: 'AnhMasterKCN',    khoaViewBox: 'ViewBoxMaster',
+    khoaAnhV6: 'AnhMasterKCN_V6' },   // ★ V6.0: ưu tiên bản đồ đã xoá chữ cũ nếu có
   { ma: 'LP', ten: 'CCN Long Phước 1', khoaAnh: 'AnhMasterKCN_LP', khoaViewBox: 'ViewBoxMaster_LP' }
 ];
 const MA_KCN_MAC_DINH = 'LT';
@@ -706,6 +707,7 @@ function dungSVG(viewBox, anhNen, vungList) {
       + '<rect width="16" height="16" fill="#fff"></rect><rect width="9" height="16" fill="' + mauSapTrong + '"></rect></pattern></defs>'
       : '') + vungList.map(function (v) {
     const t = tamPolygon(v.diem);
+    const cn = coChuNhanBD_(v.diem, v.nhan, v.nhanPhu);   // ★ V6.0: cỡ chữ theo độ lớn lô
     const mauDaThue = MAU_TRANG_THAI['Đã thuê'];
     const cls = 'vung-bam'
               + (v.loai === 'cum' ? ' la-cum' : '')
@@ -714,9 +716,11 @@ function dungSVG(viewBox, anhNen, vungList) {
               + ((v.mau === MAU_CUM.daLapDay || (mauDaThue && v.mau === mauDaThue)) ? ' da-thue' : '');
     return '<polygon class="' + cls + '" data-ma="' + v.ma + '" data-loai="' + v.loai + '" '
          +   'points="' + v.diem + '" fill="' + (mauSapTrong && v.mau === mauSapTrong ? 'url(#vanSapTrong)' : v.mau) + '"><title>' + v.tip + '</title></polygon>'
-         + '<text class="nhan-vung" x="' + t.x + '" y="' + t.y + '">' + v.nhan + '</text>'
+         + '<text class="nhan-vung" x="' + t.x + '" y="' + (t.y + cn.dy) + '" data-fs="' + cn.fs + '"'
+         +   ' style="font-size:' + cn.fs + 'px;stroke-width:' + cn.vien + 'px">' + v.nhan + '</text>'
          + (v.nhanPhu
-             ? '<text class="nhan-phu" x="' + t.x + '" y="' + (t.y + 17) + '">' + v.nhanPhu + '</text>'
+             ? '<text class="nhan-phu" x="' + t.x + '" y="' + (t.y + cn.dyPhu) + '" data-fs="' + cn.fsPhu + '"'
+             +   ' style="font-size:' + cn.fsPhu + 'px;stroke-width:' + cn.vienPhu + 'px">' + v.nhanPhu + '</text>'
              : '');
   }).join('');
 
@@ -729,6 +733,28 @@ function dungSVG(viewBox, anhNen, vungList) {
     };
   });
   capNhatNhanBD_();   // ★ V6.0: ẩn/hiện nhãn theo cỡ hiển thị thực tế
+}
+
+/**
+ * ★ V6.0 — Cỡ chữ nhãn theo kích thước lô (lô lớn chữ lớn, như bản vẽ gốc).
+ *  Trả về cỡ chữ (đơn vị viewBox) và độ dời dọc để 1–2 dòng nằm giữa lô.
+ */
+function coChuNhanBD_(chuoi, nhan, nhanPhu) {
+  const ds = String(chuoi).trim().split(/\s+/).map(function (c) {
+    const p = c.split(','); return [parseFloat(p[0]), parseFloat(p[1])];
+  });
+  const xs = ds.map(function (p) { return p[0]; }), ys = ds.map(function (p) { return p[1]; });
+  const w = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+  const h = Math.max.apply(null, ys) - Math.min.apply(null, ys);
+  const dai = Math.max(String(nhan || '').length, 3);
+  let fs = Math.min(w * 0.86 / (dai * 0.62), h * (nhanPhu ? 0.26 : 0.34), 40);
+  fs = Math.max(13, Math.round(fs));
+  const fsPhu = Math.max(11, Math.round(fs * 0.62));
+  const dy = nhanPhu ? Math.round(fs * 0.1) : Math.round(fs * 0.35);
+  return {
+    fs: fs, fsPhu: fsPhu, dy: dy, dyPhu: dy + Math.round(fsPhu * 1.25),
+    vien: Math.max(3, Math.round(fs * 0.22)), vienPhu: Math.max(2.5, Math.round(fsPhu * 0.24))
+  };
 }
 
 function tamPolygon(chuoi) {
@@ -830,7 +856,8 @@ function veBanDoTong() {
     return;
   }
 
-  dungSVG(ch[kcn.khoaViewBox], ch[kcn.khoaAnh], vung);        // ★ V5.0
+  dungSVG(ch[kcn.khoaViewBox],
+          (kcn.khoaAnhV6 && ch[kcn.khoaAnhV6]) || ch[kcn.khoaAnh], vung);   // ★ V5.0 / V6.0
 
   const soCum = vung.filter(function (v) { return v.loai === 'cum'; }).length;
   const soLo  = vung.length - soCum;
@@ -1216,7 +1243,18 @@ function zoomBDNut_(heSo) {
 
 function zoomBDVeKhung_(muot) {
   BD_ZOOM.s = 1; BD_ZOOM.x = 0; BD_ZOOM.y = 0;
+  BD_ZOOM_TRUOC = null;
   apZoomBD_(muot);
+}
+
+/* ★ V6.0 (góp ý 28/12): ghi nhớ mức phóng trước khi bấm vào lô,
+ * đóng khung chi tiết thì thu bản đồ về đúng mức đó. */
+let BD_ZOOM_TRUOC = null;
+function zoomBDKhoiPhuc_() {
+  if (!BD_ZOOM_TRUOC) return;
+  BD_ZOOM.s = BD_ZOOM_TRUOC.s; BD_ZOOM.x = BD_ZOOM_TRUOC.x; BD_ZOOM.y = BD_ZOOM_TRUOC.y;
+  BD_ZOOM_TRUOC = null;
+  apZoomBD_(true);
 }
 
 /** Phóng tới một vùng (lô / nhà xưởng) và đặt vùng đó vào giữa PHẦN KHUNG ĐANG NHÌN THẤY.
@@ -1243,6 +1281,8 @@ function zoomBDToiVung_(p, chuaPanel) {
   let sMoi = Math.min(3, Math.min(vw / (bw * 3), vh / (bh * 3)));
   sMoi = gioiHanTyLeBD_(Math.max(sMoi, s));
   if (sMoi < 1.15) return;   // lô đã đủ lớn trong khung, không cần phóng
+  // ★ V6.0: chỉ ghi lần đầu (bấm tiếp lô khác khi khung còn mở vẫn giữ mức ban đầu)
+  if (chuaPanel && !BD_ZOOM_TRUOC) BD_ZOOM_TRUOC = { s: BD_ZOOM.s, x: BD_ZOOM.x, y: BD_ZOOM.y };
   BD_ZOOM.s = sMoi;
   BD_ZOOM.x = (tr + vw / 2) - (bx + bw / 2) * sMoi;
   BD_ZOOM.y = (tt + vh / 2) - (by + bh / 2) * sMoi;
@@ -1256,9 +1296,14 @@ function capNhatNhanBD_() {
   const vb = String(elSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
   const rongVB = vb[2] || 1000;
   const tyLe = (elKhungBD.clientWidth / rongVB) * BD_ZOOM.s;
-  const anChinh = 15 * tyLe < 6;
-  elSvg.classList.toggle('an-nhan', anChinh);
-  elSvg.classList.toggle('an-nhan-phu', 12 * tyLe < 6);
+  // ★ V6.0: mỗi nhãn có cỡ chữ riêng → ẩn/hiện từng nhãn theo cỡ hiển thị thực
+  let soAn = 0, soNhan = 0;
+  elSvg.querySelectorAll('text.nhan-vung, text.nhan-phu').forEach(function (t) {
+    const an = (Number(t.dataset.fs) || 15) * tyLe < 6.5;
+    t.classList.toggle('an', an);
+    if (t.classList.contains('nhan-vung')) { soNhan++; if (an) soAn++; }
+  });
+  const anChinh = soNhan > 0 && soAn * 2 > soNhan;
   const goiY = document.getElementById('goiYZoomBD');
   if (goiY && !goiY.dataset.tam) {
     goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để xem tên lô' : '';

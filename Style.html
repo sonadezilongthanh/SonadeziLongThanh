@@ -1068,4 +1068,16 @@ body.che-do-khach #thanhNhomCot{display:none}
 @media (min-width:1600px){
   .o-chi-so b{font-size:26px}
 }
+
+/* ★ V6.0 (góp ý 28/12): tên lô chữ xanh đậm viền trắng, cỡ chữ theo độ lớn lô
+   (cỡ chữ và độ dày viền đặt trực tiếp trên từng nhãn trong dungSVG) */
+#svgBanDo text.nhan-vung {
+  fill: #0A2E5C; font-weight: 700;
+  stroke: #fff; stroke-linejoin: round; paint-order: stroke;
+}
+#svgBanDo text.nhan-phu {
+  fill: #1e3a5f; font-weight: 600; opacity: 1;
+  stroke: #fff; stroke-linejoin: round; paint-order: stroke;
+}
+#svgBanDo text.an { display: none; }
 </style>
