@@ -14,13 +14,17 @@
     <span id="ddTenCum" class="an"></span>
   </nav>
 
+  <!-- ★ V6.0: DẢI CHỈ SỐ (diện tích, lấp đầy, sân bay, số đơn vị còn trống) -->
+  <div class="dai-chi-so-bd" id="daiChiSoBD"></div>
+
   <!-- ★ V6.0: LỌC NHANH THEO TRẠNG THÁI (một chạm, dùng khi giới thiệu) -->
   <div class="loc-nhanh-bd" id="locNhanhBD" role="group" aria-label="Lọc nhanh theo trạng thái"></div>
 
   <!-- CHÚ GIẢI -->
   <div class="chu-giai" id="chuGiai"></div>
 
-  <!-- KHUNG BẢN ĐỒ -->
+  <!-- KHUNG BẢN ĐỒ (★ V6.0: kèm danh sách "Còn trống" bên cạnh trên màn hình rộng) -->
+  <div class="bd-bo-cuc">
   <div class="vung-ban-do" id="vungBanDo">
     <!-- ★ V6.0: lớp phóng to / kéo bản đồ (ảnh nền + vùng bấm cùng biến đổi) -->
     <div class="lop-zoom-bd" id="lopZoomBD">
@@ -40,6 +44,8 @@
             onclick="quayLaiBanDoTong()" title="Quay ra bản đồ toàn cảnh (phím Esc)">
       ← Toàn cảnh
     </button>
+  </div>
+  <aside class="ds-con-trong-bd" id="dsConTrongBD" aria-label="Danh sách đơn vị còn trống"></aside>
   </div>
 
   <p id="ghiChuBanDo" class="ghi-chu-bd"></p>
@@ -744,6 +750,8 @@ function tamPolygon(chuoi) {
 function veBanDoTong() {
   CAP_HIEN_TAI = 'tong';
   CUM_DANG_XEM = null;
+  veDaiChiSoBD_();      // ★ V6.0
+  veDsConTrongBD_();    // ★ V6.0
 
   document.getElementById('ddPhanCach').classList.add('an');
   document.getElementById('ddTenCum').classList.add('an');
@@ -950,6 +958,7 @@ function moCumNgay_(maCum) {
 }
 
 function veChiTietCum() {
+  veDsConTrongBD_();    // ★ V6.0: danh sách còn trống theo cụm đang xem
   const maCum = CUM_DANG_XEM;
   const c = (DU_LIEU.cum || []).filter(function (x) { return x.MaCum === maCum; })[0];
   if (!c) return;
@@ -1019,7 +1028,7 @@ function toMauBanDo() {
   else                        veBanDoTong();
 }
 
-function highlightLoDat(ma) {
+function highlightLoDat(ma, moChiTiet) {   // ★ V6.0: moChiTiet = true → mở luôn panel chi tiết
   const nx = timNhaXuong(ma);
   if (!nx) return;
 
@@ -1045,8 +1054,9 @@ function highlightLoDat(ma) {
       p.classList.add('sang');
       p.classList.remove('mo');
       cuonToiBanDo_(true);
-      zoomBDToiVung_(p);   // ★ V6.0: phóng tới lô thay cho cuộn trang
+      zoomBDToiVung_(p, !!moChiTiet);   // ★ V6.0: phóng tới lô thay cho cuộn trang
     }
+    if (moChiTiet) moPanelChiTiet(ma);
   }, 90);
 }
 
@@ -1099,7 +1109,7 @@ function panelDangMo_() {
 
 /** Có hộp thoại nào đang mở hay không (không được cướp phím Esc của chúng) */
 function coHopThoaiDangMo_() {
-  const ds = ['modalCanhBao', 'modalSinhNhat', 'modalCuaToi', 'hopThoaiSua', 'hopThoaiTaiLieu', 'hopThoaiBrochure'];
+  const ds = ['modalCanhBao', 'modalSinhNhat', 'modalCuaToi', 'hopThoaiSua', 'hopThoaiTaiLieu', 'hopThoaiBrochure', 'hopLienHeV6'];
   for (let i = 0; i < ds.length; i++) {
     const el = document.getElementById(ds[i]);
     if (el && !el.classList.contains('an')) return true;
@@ -1423,5 +1433,79 @@ function datLocTrangThaiBD_(ten) {
   }
   sel.value = ten || '';
   apDungBoLoc();
+}
+
+/***********************************************************************
+ * ★ V6.0 — DẢI CHỈ SỐ & DANH SÁCH "CÒN TRỐNG" (phục vụ giới thiệu ngay trên app)
+ *  Số liệu diện tích / lấp đầy / sân bay lấy từ DM_ThongTinKCN;
+ *  số đơn vị còn trống đếm trực tiếp từ DS_NhaXuong.
+ ***********************************************************************/
+const TT_CON_TRONG = { 'Trống': 0, 'Sắp trống': 1 };
+
+function dsConTrongTheoPhamVi_() {
+  return (DU_LIEU.nhaXuong || []).filter(function (nx) {
+    if (!(String(nx.TrangThai || '').trim() in TT_CON_TRONG)) return false;
+    if (maKcnCuaNx_(nx) !== KCN_DANG_XEM) return false;
+    if (CAP_HIEN_TAI === 'cum' && nx.MaCum !== CUM_DANG_XEM) return false;
+    return true;
+  }).sort(function (a, b) {
+    return (TT_CON_TRONG[String(a.TrangThai).trim()] - TT_CON_TRONG[String(b.TrangThai).trim()])
+        || String(a.MaDonVi).localeCompare(String(b.MaDonVi), 'vi', { numeric: true });
+  });
+}
+
+function veDaiChiSoBD_() {
+  const el = document.getElementById('daiChiSoBD');
+  if (!el) return;
+  const soTrong = (DU_LIEU.nhaXuong || []).filter(function (nx) {
+    return String(nx.TrangThai || '').trim() === 'Trống' && maKcnCuaNx_(nx) === KCN_DANG_XEM;
+  }).length;
+  const ve = function (tt) {
+    const ds = tt ? chiSoNoiBatKCN_(tt, KCN_DANG_XEM) : [];
+    ds.push({ so: soTrong + ' đơn vị', nhan: 'Đang còn trống', noiBat: true });
+    el.innerHTML = ds.map(function (c) {
+      return '<div class="o-chi-so' + (c.noiBat ? ' noi-bat' : '') + '"><b>' + _escHTML(c.so) + '</b>'
+           + '<span>' + _escHTML(c.nhan) + '</span></div>';
+    }).join('');
+  };
+  ve(null);
+  if (typeof napTTKCN_ === 'function') napTTKCN_(function (tt) { if (tt) ve(tt); });
+}
+
+function veDsConTrongBD_() {
+  const el = document.getElementById('dsConTrongBD');
+  if (!el) return;
+  const ds = dsConTrongTheoPhamVi_();
+  const c = (CAP_HIEN_TAI === 'cum')
+    ? ((DU_LIEU.cum || []).filter(function (x) { return x.MaCum === CUM_DANG_XEM; })[0] || {})
+    : null;
+  const phamVi = c ? (c.TenCum || CUM_DANG_XEM) : layKCN_(KCN_DANG_XEM).ten;
+  const gioiHan = window.innerWidth >= 1280 ? ds.length : 6;   // màn hình hẹp: gọn 6 dòng đầu
+
+  let html = '<div class="dct-dau"><b>Còn trống</b> <span class="dct-so">' + ds.length + '</span>'
+           + '<div class="dct-pham-vi">' + _escHTML(phamVi) + '</div></div>';
+  if (!ds.length) {
+    html += '<p class="dct-rong">Hiện chưa có đơn vị còn trống trong khu vực này. '
+          + 'Vui lòng liên hệ Bộ phận Kinh doanh – Tổng hợp để được tư vấn.</p>';
+  } else {
+    html += '<div class="dct-ds">' + ds.slice(0, gioiHan).map(function (nx) {
+      const tt = String(nx.TrangThai).trim();
+      const dt = dinhDangSo(dienTichChinh_(nx), 'm²');
+      return '<button type="button" class="dct-muc" data-ma="' + _escHTML(nx.MaDonVi) + '">'
+           + '<span class="dct-ten">' + _escHTML(nx.TenNhaXuong || nx.MaDonVi) + '</span>'
+           + '<span class="dct-phu">' + _escHTML(_tenCum(nx.MaCum) || nx.MaCum || '')
+           +   (dt ? ' · ' + _escHTML(dt) : '') + '</span>'
+           + '<span class="chip chip-mem" style="--mau-tt:' + (MAU_TRANG_THAI[tt] || MAU_MAC_DINH) + '">'
+           +   _escHTML(tt) + '</span></button>';
+    }).join('') + '</div>';
+    if (ds.length > gioiHan) {
+      html += '<button type="button" class="dct-xem-them" onclick="datLocTrangThaiBD_(\'Trống\');chuyenTab(\'traCuu\')">'
+            + 'Xem các đơn vị Trống trong Tra cứu</button>';
+    }
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('.dct-muc').forEach(function (b) {
+    b.onclick = function () { highlightLoDat(b.dataset.ma, true); };
+  });
 }
 </script>
