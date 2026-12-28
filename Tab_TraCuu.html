@@ -243,8 +243,18 @@ function khoaSapXep_(ten, nx, cotRieng) {
   return chu || null;
 }
 
+/* ★ V6.0: chế độ khách — mặc định đưa chỗ còn trống lên đầu bảng */
+const THU_TU_TT_KHACH = { 'Trống': 0, 'Sắp trống': 1, 'Đang đàm phán': 2, 'Đã thuê': 9 };
+
 function sapXepKetQua_(ds) {
-  if (!SAP_XEP.cot) return ds;
+  if (!SAP_XEP.cot) {
+    if (!laKhach()) return ds;
+    const hang = function (nx) {
+      const h = THU_TU_TT_KHACH[String(nx.TrangThai || '').trim()];
+      return (h === undefined) ? 5 : h;
+    };
+    return ds.slice().sort(function (a, b) { return hang(a) - hang(b); });
+  }
   const cotRieng = COT_RIENG_DANG_HIEN.filter(function (c) { return c[0] === SAP_XEP.cot; })[0];
   if (!cotRieng && COT_DINH_DANH_HIEN.indexOf(SAP_XEP.cot) < 0) return ds;   // cột đã bị ẩn
   return ds.map(function (nx) {
@@ -375,6 +385,8 @@ function renderTieuDeBang(loaiHinh) {
   if (loaiHinh === 'Nhà xưởng')         cotRieng = COT_NHA_XUONG;
   else if (loaiHinh === 'Đất cho thuê') cotRieng = COT_DAT_CHO_THUE;
   else if (loaiHinh === 'Đất ở KDC')    cotRieng = COT_DAT_CHO_THUE;   // ★ V4.7: dùng chung bộ cột đất
+  // ★ V6.0: chế độ khách không có dữ liệu các nhóm cột nội bộ → không dựng cột trống
+  if (laKhach()) cotRieng = [];
   // "Tất cả" hoặc loại hình khác → chỉ hiện cột định danh cho gọn
 
   COT_RIENG_DAY_DU    = cotRieng;

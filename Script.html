@@ -18,6 +18,16 @@ let PANEL_TL_CHON = new Set();   // các FileId đang được tick chọn trong
 
 const MAU_MAC_DINH = '#94a3b8';
 
+/* ★ V6.0 (PA B – đợt 1) — màu trạng thái theo bộ nhận diện.
+ *  "Đã thuê" chuyển sang xám trung tính để chỗ còn trống nổi bật trên bản đồ.
+ *  Muốn đổi lại màu theo Sheet: xoá dòng tương ứng ở đây. */
+const MAU_TT_THUONG_HIEU = {
+  'Trống'        : '#16a34a',
+  'Đang đàm phán': '#d97706',
+  // "Sắp trống" giữ màu theo Sheet: bản đồ nhận biết sọc chéo theo mã màu riêng của trạng thái này
+  'Đã thuê'      : '#94a3b8'
+};
+
 /* ★ V4.0 — Phiên truy cập (không chứa mật khẩu, chỉ chứa token đã ký)
  *   vaiTro: 'QuanTri' | 'NhapLieu' | 'ChiXem' | 'Khach' */
 let PHIEN_SUA = { token: '', email: '', hoTen: '', vaiTro: '' };
@@ -222,7 +232,10 @@ function khoiTaoApp(dl) {
   // Bảng màu trạng thái (xây lại từ đầu để tải lại không bị trùng)
   MAU_TRANG_THAI = {};
   (DU_LIEU.trangThai || []).forEach(function (t) {
-    MAU_TRANG_THAI[String(t.TenTrangThai).trim()] = t.MauSac || MAU_MAC_DINH;
+    const ten = String(t.TenTrangThai).trim();
+    // ★ V6.0: màu theo bộ nhận diện (ưu tiên hơn cột MauSac của DM_TrangThai cho 4 trạng thái chuẩn)
+    MAU_TRANG_THAI[ten] = MAU_TT_THUONG_HIEU[ten] || t.MauSac || MAU_MAC_DINH;
+    t.MauSac = MAU_TRANG_THAI[ten];   // chú giải, bảng, chip dùng cùng một màu
   });
 
   capNhatChipVaiTro();
@@ -288,6 +301,15 @@ function capNhatChipVaiTro() {
   // ★ V5.2 — khách không có dữ liệu cho các ô lọc nội bộ: ẩn đi và xoá giá trị cũ
   const thanhLoc = document.getElementById('thanhBoLoc');
   if (thanhLoc) thanhLoc.classList.toggle('la-khach', laKhach());
+
+  // ★ V6.0: đánh dấu chế độ khách cho toàn trang + gợi ý tìm kiếm không nhắc dữ liệu nội bộ
+  document.body.classList.toggle('che-do-khach', laKhach());
+  const oTim = document.getElementById('oTimKiem');
+  if (oTim) {
+    oTim.placeholder = laKhach()
+      ? 'Tìm mã, tên nhà xưởng, khu vực…'
+      : 'Tìm mã, tên, khách thuê, ngành nghề, số HĐ…';
+  }
   if (laKhach()) {
     ['locQuocTich', 'locCanBoPhuTrach', 'locHetHan', 'locNganhNghe', 'locDTMin', 'locDTMax']
       .forEach(function (id) {
@@ -2181,7 +2203,8 @@ function moPanelChiTiet(ma) {
           + '<a href="' + urlDuong + '" target="_blank" rel="noopener" class="nut nut-maps">🚗 Dẫn đường</a>'
           + '<a href="' + urlDinhVi + '" target="_blank" rel="noopener" class="nut nut-nhat">📍 Xem vị trí</a>'
           + '</div>';
-  } else {
+  } else if (duocPhepSua()) {
+    // ★ V6.0: cảnh báo kỹ thuật chỉ hiện cho cán bộ có quyền sửa, không hiện cho khách
     html += '<div class="canh-bao">⚠ Đơn vị này chưa có toạ độ Lat/Lng — '
           + 'chưa dùng được chức năng dẫn đường.</div>';
   }

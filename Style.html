@@ -911,4 +911,96 @@ body{color:var(--mau-chu)}
 }
 .chu-tab-ngan{display:none}
 @media (max-width:700px){.chu-tab-dai{display:none}.chu-tab-ngan{display:inline}}
+
+/* ================================================================
+   ★ V6.0 — PHƯƠNG ÁN B, ĐỢT 1 (sửa nhanh giao diện)
+   Đặt cuối tệp để ghi đè các lớp cũ; không thêm !important mới
+   ngoài chỗ buộc phải thắng quy tắc !important sẵn có.
+================================================================ */
+/* 1. Một bộ màu duy nhất theo logo (#0B4696) — biến cũ trỏ về màu thương hiệu */
+:root{
+  --xanh-dam:#0A2E5C; --xanh-nhat:#0B4696;
+  --xam-nen:#F4F6F9; --xam-chu-logo:#97989C;
+  --font-thuong-hieu:'Be Vietnam Pro','Inter',-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
+}
+body, button, input, select, textarea{font-family:var(--font-thuong-hieu)}
+.thanh-tren{background:var(--mau-chinh)}
+.panel-dau{background:var(--mau-chinh-dam)}
+.duong-dan a{color:var(--mau-chinh)}
+.nut-brochure{background:var(--mau-chinh)}
+.nut-brochure:hover{background:var(--mau-chinh-dam)}
+.nut-quay-lai{background:rgba(10,46,92,.92)}
+polygon.vung-bam.la-cum:hover{stroke:var(--mau-chinh)}
+/* Số liệu thẳng cột */
+.khung-bang td, .dong-tt, .dem, .nut-loc-nhanh b{font-variant-numeric:tabular-nums}
+
+/* 2. Thanh lọc dính phía trên khi cuộn (máy tính) */
+@media (min-width:701px){
+  .bo-loc{position:sticky;top:0;z-index:5;box-shadow:0 1px 0 var(--mau-vien)}
+}
+#vungBanDo{scroll-margin-top:72px}
+
+/* 3. Nền bản vẽ CAD dịu đi để màu trạng thái nổi bật
+      (cây xanh trên bản vẽ không còn trùng màu "Trống") */
+#anhNenBanDo{filter:saturate(.3) brightness(1.04) contrast(.96);user-select:none;-webkit-user-drag:none}
+
+/* 4. Lô đã thuê / cụm đã lấp đầy chỉ tô nhẹ + viền, không che bản đồ */
+polygon.vung-bam.da-thue{fill-opacity:.22}
+polygon.vung-bam.da-thue:hover{fill-opacity:.45}
+polygon.vung-bam.la-cum.da-thue{fill-opacity:.3}
+
+/* 5. Lớp phóng to / kéo bản đồ */
+.lop-zoom-bd{position:relative;transform-origin:0 0;will-change:transform}
+.lop-zoom-bd.muot{transition:transform .28s cubic-bezier(.22,.61,.36,1)}
+@media (prefers-reduced-motion:reduce){.lop-zoom-bd.muot{transition:none}}
+.vung-ban-do .lop-zoom-bd{touch-action:pan-x pan-y}
+.vung-ban-do.dang-zoom .lop-zoom-bd{touch-action:none;cursor:grab}
+.vung-ban-do.dang-keo .lop-zoom-bd{cursor:grabbing}
+.vung-ban-do.dang-keo polygon.vung-bam{cursor:grabbing}
+#svgBanDo.an-nhan text.nhan-vung, #svgBanDo.an-nhan-phu text.nhan-phu{display:none}
+
+.dk-zoom-bd{position:absolute;right:12px;top:12px;z-index:5;display:flex;flex-direction:column;
+  background:#fff;border-radius:var(--bo-vua);box-shadow:0 4px 14px rgba(9,26,50,.22);overflow:hidden}
+.dk-zoom-bd button{width:40px;height:40px;border:0;background:#fff;color:var(--mau-chinh);
+  font-size:20px;font-weight:600;line-height:1;cursor:pointer;font-family:inherit}
+.dk-zoom-bd button + button{border-top:1px solid var(--mau-vien)}
+.dk-zoom-bd button:hover{background:var(--mau-nhat)}
+.goi-y-zoom-bd{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;
+  max-width:calc(100% - 24px);padding:6px 12px;border-radius:999px;background:rgba(10,46,92,.88);
+  color:#fff;font-size:12px;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s}
+.goi-y-zoom-bd.hien{opacity:1}
+
+/* 6. Lọc nhanh theo trạng thái */
+.loc-nhanh-bd{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.nut-loc-nhanh{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;
+  border:1px solid var(--mau-vien);border-radius:999px;background:#fff;color:var(--mau-chu);
+  font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.nut-loc-nhanh .o-mau{width:12px;height:12px;border-radius:3px;display:inline-block}
+.nut-loc-nhanh b{color:var(--mau-chu-phu);font-weight:600}
+.nut-loc-nhanh:hover{background:var(--mau-nhat)}
+.nut-loc-nhanh.dang-chon{background:var(--mau-chinh);border-color:var(--mau-chinh);color:#fff}
+.nut-loc-nhanh.dang-chon b{color:#fff}
+
+/* 7. Chế độ khách: ẩn thanh bật/tắt nhóm cột nội bộ ở Tra cứu */
+body.che-do-khach #thanhNhomCot{display:none}
+
+/* 8. Màn hình lớn trong phòng họp: chữ và nút lớn hơn để đọc rõ */
+@media (min-width:1600px){
+  body{font-size:15px}
+  .thanh-tren h1{font-size:20px}
+  .nut-loc-nhanh{min-height:40px;font-size:14px}
+  .dk-zoom-bd button{width:46px;height:46px;font-size:22px}
+}
+
+/* Điện thoại */
+@media (max-width:700px){
+  .dk-zoom-bd{right:8px;top:8px}
+  .dk-zoom-bd button{width:40px;height:40px}
+  .goi-y-zoom-bd{white-space:nowrap;font-size:11px;bottom:8px}
+  /* Chú giải gọn một dòng, vuốt ngang để xem hết (nhường chỗ cho bản đồ) */
+  .chu-giai{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+  .chu-giai > *{flex:none}
+  .loc-nhanh-bd{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .nut-loc-nhanh{flex:none;min-height:40px}
+}
 </style>
