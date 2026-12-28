@@ -14,19 +14,38 @@
     <span id="ddTenCum" class="an"></span>
   </nav>
 
+  <!-- ★ V6.0: DẢI CHỈ SỐ (diện tích, lấp đầy, sân bay, số đơn vị còn trống) -->
+  <div class="dai-chi-so-bd" id="daiChiSoBD"></div>
+
+  <!-- ★ V6.0: LỌC NHANH THEO TRẠNG THÁI (một chạm, dùng khi giới thiệu) -->
+  <div class="loc-nhanh-bd" id="locNhanhBD" role="group" aria-label="Lọc nhanh theo trạng thái"></div>
+
   <!-- CHÚ GIẢI -->
   <div class="chu-giai" id="chuGiai"></div>
 
-  <!-- KHUNG BẢN ĐỒ -->
+  <!-- KHUNG BẢN ĐỒ (★ V6.0: kèm danh sách "Còn trống" bên cạnh trên màn hình rộng) -->
+  <div class="bd-bo-cuc">
   <div class="vung-ban-do" id="vungBanDo">
-    <img id="anhNenBanDo" alt="Mặt bằng">
-    <svg id="svgBanDo" xmlns="http://www.w3.org/2000/svg"></svg>
+    <!-- ★ V6.0: lớp phóng to / kéo bản đồ (ảnh nền + vùng bấm cùng biến đổi) -->
+    <div class="lop-zoom-bd" id="lopZoomBD">
+      <img id="anhNenBanDo" alt="Mặt bằng">
+      <svg id="svgBanDo" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <div class="dk-zoom-bd" id="dkZoomBD" role="group" aria-label="Phóng to, thu nhỏ bản đồ">
+      <button type="button" onclick="zoomBDNut_(1.5)"  title="Phóng to" aria-label="Phóng to">+</button>
+      <button type="button" onclick="zoomBDNut_(1/1.5)" title="Thu nhỏ" aria-label="Thu nhỏ">−</button>
+      <button type="button" onclick="zoomBDVeKhung_(true)" title="Về toàn khung" aria-label="Về toàn khung">⤢</button>
+    </div>
+    <div class="goi-y-zoom-bd" id="goiYZoomBD" aria-live="polite"></div>
 
     <!-- ★ V4.6: nút quay ra toàn cảnh, nổi ngay trên bản đồ -->
     <button type="button" id="nutQuayLaiTong" class="nut-quay-lai an"
             onclick="quayLaiBanDoTong()" title="Quay ra bản đồ toàn cảnh (phím Esc)">
       ← Toàn cảnh
     </button>
+  </div>
+  <aside class="ds-con-trong-bd" id="dsConTrongBD" aria-label="Danh sách đơn vị còn trống"></aside>
   </div>
 
   <p id="ghiChuBanDo" class="ghi-chu-bd"></p>
@@ -119,7 +138,8 @@ const MA_CUM_KCN = 'KCN';   // mã đặc biệt: vẽ thẳng trên bản đồ
  *  Thêm KCN mới: chỉ cần bổ sung 1 dòng vào DS_KCN bên dưới.
  ***********************************************************************/
 const DS_KCN = [
-  { ma: 'LT', ten: 'KCN Long Thành',   khoaAnh: 'AnhMasterKCN',    khoaViewBox: 'ViewBoxMaster'    },
+  { ma: 'LT', ten: 'KCN Long Thành',   khoaAnh: 'AnhMasterKCN',    khoaViewBox: 'ViewBoxMaster',
+    khoaAnhV6: 'AnhMasterKCN_V6' },   // ★ V6.0: ưu tiên bản đồ đã xoá chữ cũ nếu có
   { ma: 'LP', ten: 'CCN Long Phước 1', khoaAnh: 'AnhMasterKCN_LP', khoaViewBox: 'ViewBoxMaster_LP' }
 ];
 const MA_KCN_MAC_DINH = 'LT';
@@ -176,8 +196,8 @@ function chonKCN(ma) {
 const MAU_CUM = {
   trongHoanToan : '#16a34a',   // Còn trống hoàn toàn  — xanh lá (cơ hội)
   trongMotPhan  : '#d97706',   // Còn trống một phần   — hổ phách
-  daLapDay      : '#4a6fa5',   // Đã lấp đầy           — xanh dương trung tính
-  chuaCoDuLieu  : '#94a3b8'    // Chưa có dữ liệu      — xám nhạt
+  daLapDay      : '#94a3b8',   // Đã lấp đầy           — ★ V6.0: xám xanh trung tính để chỗ trống nổi bật
+  chuaCoDuLieu  : '#e2e8f0'    // Chưa có dữ liệu      — ★ V6.0: xám rất nhạt (tách khỏi "Đã lấp đầy")
 };
 
 /***********************************************************************
@@ -664,6 +684,11 @@ const elSvg = document.getElementById('svgBanDo');
 
 /* ---------- Dựng SVG ---------- */
 function dungSVG(viewBox, anhNen, vungList) {
+  // ★ V6.0: đổi sang bản đồ khác (cấp / cụm / KCN khác) → trả về toàn khung;
+  //         chỉ lọc lại trên cùng bản đồ thì giữ nguyên mức phóng to.
+  const khoaBD = (viewBox || '') + '|' + (anhNen || '');
+  if (khoaBD !== BD_KHOA_HIEN) { BD_KHOA_HIEN = khoaBD; zoomBDVeKhung_(false); }
+
   elSvg.setAttribute('viewBox', viewBox || '0 0 1000 700');
 
   if (anhNen) {
@@ -682,24 +707,54 @@ function dungSVG(viewBox, anhNen, vungList) {
       + '<rect width="16" height="16" fill="#fff"></rect><rect width="9" height="16" fill="' + mauSapTrong + '"></rect></pattern></defs>'
       : '') + vungList.map(function (v) {
     const t = tamPolygon(v.diem);
+    const cn = coChuNhanBD_(v.diem, v.nhan, v.nhanPhu);   // ★ V6.0: cỡ chữ theo độ lớn lô
+    const mauDaThue = MAU_TRANG_THAI['Đã thuê'];
     const cls = 'vung-bam'
               + (v.loai === 'cum' ? ' la-cum' : '')
-              + (v.mo ? ' mo' : '');
+              + (v.mo ? ' mo' : '')
+              // ★ V6.0: lô đã thuê / cụm đã lấp đầy chỉ tô nhẹ để không che bản đồ
+              + ((v.mau === MAU_CUM.daLapDay || (mauDaThue && v.mau === mauDaThue)) ? ' da-thue' : '');
     return '<polygon class="' + cls + '" data-ma="' + v.ma + '" data-loai="' + v.loai + '" '
          +   'points="' + v.diem + '" fill="' + (mauSapTrong && v.mau === mauSapTrong ? 'url(#vanSapTrong)' : v.mau) + '"><title>' + v.tip + '</title></polygon>'
-         + '<text class="nhan-vung" x="' + t.x + '" y="' + t.y + '">' + v.nhan + '</text>'
+         + '<text class="nhan-vung" x="' + t.x + '" y="' + (t.y + cn.dy) + '" data-fs="' + cn.fs + '"'
+         +   ' style="font-size:' + cn.fs + 'px;stroke-width:' + cn.vien + 'px">' + v.nhan + '</text>'
          + (v.nhanPhu
-             ? '<text class="nhan-phu" x="' + t.x + '" y="' + (t.y + 17) + '">' + v.nhanPhu + '</text>'
+             ? '<text class="nhan-phu" x="' + t.x + '" y="' + (t.y + cn.dyPhu) + '" data-fs="' + cn.fsPhu + '"'
+             +   ' style="font-size:' + cn.fsPhu + 'px;stroke-width:' + cn.vienPhu + 'px">' + v.nhanPhu + '</text>'
              : '');
   }).join('');
 
   // Dispatcher: cụm -> drill-down | nhà xưởng & lô đất -> panel chi tiết
   elSvg.querySelectorAll('.vung-bam').forEach(function (p) {
     p.onclick = function () {
-      if (p.dataset.loai === 'cum') moCum(p.dataset.ma);
-      else                          moPanelChiTiet(p.dataset.ma);
+      if (p.dataset.loai === 'cum') { moCum(p.dataset.ma); return; }
+      zoomBDToiVung_(p, true);                             // ★ V6.0: phóng tới lô vừa bấm
+      moPanelChiTiet(p.dataset.ma);
     };
   });
+  capNhatNhanBD_();   // ★ V6.0: ẩn/hiện nhãn theo cỡ hiển thị thực tế
+}
+
+/**
+ * ★ V6.0 — Cỡ chữ nhãn theo kích thước lô (lô lớn chữ lớn, như bản vẽ gốc).
+ *  Trả về cỡ chữ (đơn vị viewBox) và độ dời dọc để 1–2 dòng nằm giữa lô.
+ */
+function coChuNhanBD_(chuoi, nhan, nhanPhu) {
+  const ds = String(chuoi).trim().split(/\s+/).map(function (c) {
+    const p = c.split(','); return [parseFloat(p[0]), parseFloat(p[1])];
+  });
+  const xs = ds.map(function (p) { return p[0]; }), ys = ds.map(function (p) { return p[1]; });
+  const w = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+  const h = Math.max.apply(null, ys) - Math.min.apply(null, ys);
+  const dai = Math.max(String(nhan || '').length, 3);
+  let fs = Math.min(w * 0.86 / (dai * 0.62), h * (nhanPhu ? 0.26 : 0.34), 40);
+  fs = Math.max(13, Math.round(fs));
+  const fsPhu = Math.max(11, Math.round(fs * 0.62));
+  const dy = nhanPhu ? Math.round(fs * 0.1) : Math.round(fs * 0.35);
+  return {
+    fs: fs, fsPhu: fsPhu, dy: dy, dyPhu: dy + Math.round(fsPhu * 1.25),
+    vien: Math.max(3, Math.round(fs * 0.22)), vienPhu: Math.max(2.5, Math.round(fsPhu * 0.24))
+  };
 }
 
 function tamPolygon(chuoi) {
@@ -721,6 +776,8 @@ function tamPolygon(chuoi) {
 function veBanDoTong() {
   CAP_HIEN_TAI = 'tong';
   CUM_DANG_XEM = null;
+  veDaiChiSoBD_();      // ★ V6.0
+  veDsConTrongBD_();    // ★ V6.0
 
   document.getElementById('ddPhanCach').classList.add('an');
   document.getElementById('ddTenCum').classList.add('an');
@@ -799,7 +856,8 @@ function veBanDoTong() {
     return;
   }
 
-  dungSVG(ch[kcn.khoaViewBox], ch[kcn.khoaAnh], vung);        // ★ V5.0
+  dungSVG(ch[kcn.khoaViewBox],
+          (kcn.khoaAnhV6 && ch[kcn.khoaAnhV6]) || ch[kcn.khoaAnh], vung);   // ★ V5.0 / V6.0
 
   const soCum = vung.filter(function (v) { return v.loai === 'cum'; }).length;
   const soLo  = vung.length - soCum;
@@ -923,9 +981,11 @@ function moCumNgay_(maCum) {
 
   veChuGiai();
   veChiTietCum();
+  cuonToiBanDo_();   // ★ V6.0: đưa khung bản đồ lên tầm nhìn, tránh thấy vùng trắng
 }
 
 function veChiTietCum() {
+  veDsConTrongBD_();    // ★ V6.0: danh sách còn trống theo cụm đang xem
   const maCum = CUM_DANG_XEM;
   const c = (DU_LIEU.cum || []).filter(function (x) { return x.MaCum === maCum; })[0];
   if (!c) return;
@@ -989,12 +1049,13 @@ function veChiTietCum() {
  * HÀM DÙNG CHUNG (gọi từ Script.html)
  ***********************************************************************/
 function toMauBanDo() {
+  veLocNhanhBD_();   // ★ V6.0
   veChuGiai();
   if (CAP_HIEN_TAI === 'cum') veChiTietCum();
   else                        veBanDoTong();
 }
 
-function highlightLoDat(ma) {
+function highlightLoDat(ma, moChiTiet) {   // ★ V6.0: moChiTiet = true → mở luôn panel chi tiết
   const nx = timNhaXuong(ma);
   if (!nx) return;
 
@@ -1019,8 +1080,10 @@ function highlightLoDat(ma) {
     if (p) {
       p.classList.add('sang');
       p.classList.remove('mo');
-      p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      cuonToiBanDo_(true);
+      zoomBDToiVung_(p, !!moChiTiet);   // ★ V6.0: phóng tới lô thay cho cuộn trang
     }
+    if (moChiTiet) moPanelChiTiet(ma);
   }, 90);
 }
 
@@ -1073,7 +1136,7 @@ function panelDangMo_() {
 
 /** Có hộp thoại nào đang mở hay không (không được cướp phím Esc của chúng) */
 function coHopThoaiDangMo_() {
-  const ds = ['modalCanhBao', 'modalSinhNhat', 'modalCuaToi', 'hopThoaiSua', 'hopThoaiTaiLieu', 'hopThoaiBrochure'];
+  const ds = ['modalCanhBao', 'modalSinhNhat', 'modalCuaToi', 'hopThoaiSua', 'hopThoaiTaiLieu', 'hopThoaiBrochure', 'hopLienHeV6'];
   for (let i = 0; i < ds.length; i++) {
     const el = document.getElementById(ds[i]);
     if (el && !el.classList.contains('an')) return true;
@@ -1118,6 +1181,7 @@ document.addEventListener('keydown', function (e) {
     if (!dangTheoDoi) return;
     dangTheoDoi = false;
     if (CAP_HIEN_TAI !== 'cum' || panelDangMo_()) return;
+    if (BD_ZOOM.s > 1.01) return;   // ★ V6.0: đang phóng to thì vuốt là kéo bản đồ
 
     const t = e.changedTouches[0];
     const dx = t.clientX - x0;
@@ -1127,4 +1191,366 @@ document.addEventListener('keydown', function (e) {
     if (dx > 80 && Math.abs(dy) < 60 && (Date.now() - t0) < 600) quayLaiBanDoTong();
   }, { passive: true });
 })();
+
+/***********************************************************************
+ * ★ V6.0 (Phương án B – đợt 1) — PHÓNG TO / KÉO BẢN ĐỒ
+ *  • Nút + / − / ⤢, Ctrl + lăn chuột (máy tính), chụm hai ngón (điện thoại).
+ *  • Khi đã phóng to: kéo bằng chuột hoặc một ngón để di chuyển.
+ *  • Bấm vào lô → bản đồ phóng tới lô đó.
+ *  • Nhãn tự ẩn khi hiển thị quá nhỏ, hiện lại khi phóng to.
+ *  Chỉ biến đổi MỘT lớp bao (#lopZoomBD) bằng transform → không giật.
+ ***********************************************************************/
+let BD_KHOA_HIEN = '';
+const BD_ZOOM = { s: 1, x: 0, y: 0, toiDa: 6 };
+const elLopZoom = document.getElementById('lopZoomBD');
+const elKhungBD = document.getElementById('vungBanDo');
+let BD_VUA_KEO = false;
+
+function kichThuocKhungBD_() {
+  return { w: elKhungBD ? elKhungBD.clientWidth : 0, h: elKhungBD ? elKhungBD.clientHeight : 0 };
+}
+function gioiHanTyLeBD_(s) { return Math.min(BD_ZOOM.toiDa, Math.max(1, s)); }
+
+function apZoomBD_(muot) {
+  if (!elLopZoom) return;
+  const k = kichThuocKhungBD_();
+  BD_ZOOM.s = gioiHanTyLeBD_(BD_ZOOM.s);
+  BD_ZOOM.x = Math.min(0, Math.max(k.w - k.w * BD_ZOOM.s, BD_ZOOM.x));
+  BD_ZOOM.y = Math.min(0, Math.max(k.h - k.h * BD_ZOOM.s, BD_ZOOM.y));
+  elLopZoom.classList.toggle('muot', !!muot);
+  elLopZoom.style.transform = (BD_ZOOM.s <= 1.001)
+    ? ''
+    : 'translate(' + BD_ZOOM.x + 'px,' + BD_ZOOM.y + 'px) scale(' + BD_ZOOM.s + ')';
+  if (elKhungBD) elKhungBD.classList.toggle('dang-zoom', BD_ZOOM.s > 1.01);
+  capNhatNhanBD_();
+}
+
+/** Phóng to/thu nhỏ quanh một điểm (toạ độ px tính từ góc trên trái khung) */
+function zoomBDQuanh_(heSo, cx, cy, muot) {
+  const sCu = BD_ZOOM.s;
+  const sMoi = gioiHanTyLeBD_(sCu * heSo);
+  if (Math.abs(sMoi - sCu) < 0.0001) return;
+  BD_ZOOM.x = cx - (cx - BD_ZOOM.x) * (sMoi / sCu);
+  BD_ZOOM.y = cy - (cy - BD_ZOOM.y) * (sMoi / sCu);
+  BD_ZOOM.s = sMoi;
+  apZoomBD_(muot);
+}
+
+function zoomBDNut_(heSo) {
+  const k = kichThuocKhungBD_();
+  zoomBDQuanh_(heSo, k.w / 2, k.h / 2, true);
+}
+
+function zoomBDVeKhung_(muot) {
+  BD_ZOOM.s = 1; BD_ZOOM.x = 0; BD_ZOOM.y = 0;
+  BD_ZOOM_TRUOC = null;
+  apZoomBD_(muot);
+}
+
+/* ★ V6.0 (góp ý 28/12): ghi nhớ mức phóng trước khi bấm vào lô,
+ * đóng khung chi tiết thì thu bản đồ về đúng mức đó. */
+let BD_ZOOM_TRUOC = null;
+function zoomBDKhoiPhuc_() {
+  if (!BD_ZOOM_TRUOC) return;
+  BD_ZOOM.s = BD_ZOOM_TRUOC.s; BD_ZOOM.x = BD_ZOOM_TRUOC.x; BD_ZOOM.y = BD_ZOOM_TRUOC.y;
+  BD_ZOOM_TRUOC = null;
+  apZoomBD_(true);
+}
+
+/** Phóng tới một vùng (lô / nhà xưởng) và đặt vùng đó vào giữa PHẦN KHUNG ĐANG NHÌN THẤY.
+ *  chuaPanel = true: chừa phía phải cho panel chi tiết (máy tính) để lô không bị che. */
+function zoomBDToiVung_(p, chuaPanel) {
+  if (!p || !elLopZoom || !p.getBoundingClientRect) return;
+  const k = kichThuocKhungBD_();
+  if (!k.w || !k.h) return;
+  const kr = elKhungBD.getBoundingClientRect();
+  const phaiMH = window.innerWidth - ((chuaPanel && window.innerWidth > 700)
+                 ? Math.min(420, window.innerWidth * 0.92) : 0);
+  // Vùng nhìn thấy của khung, tính theo toạ độ trong khung
+  const tr = Math.max(0, -kr.left),           ph = Math.min(k.w, phaiMH - kr.left);
+  const tt = Math.max(0, -kr.top),            du = Math.min(k.h, window.innerHeight - kr.top);
+  const vw = ph - tr, vh = du - tt;
+  if (vw < 80 || vh < 80) return;
+
+  const r = p.getBoundingClientRect();
+  const g = elLopZoom.getBoundingClientRect();
+  const s = BD_ZOOM.s;
+  const bx = (r.left - g.left) / s, by = (r.top - g.top) / s;
+  const bw = r.width / s,           bh = r.height / s;
+  if (!bw || !bh) return;
+  let sMoi = Math.min(3, Math.min(vw / (bw * 3), vh / (bh * 3)));
+  sMoi = gioiHanTyLeBD_(Math.max(sMoi, s));
+  if (sMoi < 1.15) return;   // lô đã đủ lớn trong khung, không cần phóng
+  // ★ V6.0: chỉ ghi lần đầu (bấm tiếp lô khác khi khung còn mở vẫn giữ mức ban đầu)
+  if (chuaPanel && !BD_ZOOM_TRUOC) BD_ZOOM_TRUOC = { s: BD_ZOOM.s, x: BD_ZOOM.x, y: BD_ZOOM.y };
+  BD_ZOOM.s = sMoi;
+  BD_ZOOM.x = (tr + vw / 2) - (bx + bw / 2) * sMoi;
+  BD_ZOOM.y = (tt + vh / 2) - (by + bh / 2) * sMoi;
+  apZoomBD_(true);
+}
+
+/** Ẩn nhãn khi chữ hiển thị nhỏ hơn 6px (đọc không được, chỉ gây rối) */
+function capNhatNhanBD_() {
+  if (!elSvg || !elKhungBD) return;
+  if (!elKhungBD.clientWidth) return;   // tab đang ẩn: đo lại khi khung hiện ra
+  const vb = String(elSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  const rongVB = vb[2] || 1000;
+  const tyLe = (elKhungBD.clientWidth / rongVB) * BD_ZOOM.s;
+  // ★ V6.0: mỗi nhãn có cỡ chữ riêng → ẩn/hiện từng nhãn theo cỡ hiển thị thực
+  let soAn = 0, soNhan = 0;
+  elSvg.querySelectorAll('text.nhan-vung, text.nhan-phu').forEach(function (t) {
+    const an = (Number(t.dataset.fs) || 15) * tyLe < 6.5;
+    t.classList.toggle('an', an);
+    if (t.classList.contains('nhan-vung')) { soNhan++; if (an) soAn++; }
+  });
+  const anChinh = soNhan > 0 && soAn * 2 > soNhan;
+  const goiY = document.getElementById('goiYZoomBD');
+  if (goiY && !goiY.dataset.tam) {
+    goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để xem tên lô' : '';
+    goiY.classList.toggle('hien', anChinh);
+  }
+}
+
+/** Gợi ý tạm thời (tự ẩn sau 2,5 giây) */
+let _henGoiYBD = null;
+function goiYTamBD_(chu) {
+  const goiY = document.getElementById('goiYZoomBD');
+  if (!goiY || goiY.dataset.tam) return;
+  goiY.dataset.tam = '1';
+  goiY.textContent = chu;
+  goiY.classList.add('hien');
+  clearTimeout(_henGoiYBD);
+  _henGoiYBD = setTimeout(function () {
+    delete goiY.dataset.tam;
+    goiY.classList.remove('hien');
+    capNhatNhanBD_();
+  }, 2500);
+}
+
+/** Đưa khung bản đồ vào tầm nhìn khi nó đang nằm ngoài màn hình */
+function cuonToiBanDo_(khongMuot) {
+  if (!elKhungBD) return;
+  const r = elKhungBD.getBoundingClientRect();
+  if (r.top < 0 || r.top > window.innerHeight * 0.6) {
+    elKhungBD.scrollIntoView({ behavior: khongMuot ? 'auto' : 'smooth', block: 'start' });
+  }
+}
+
+(function ganSuKienZoomBD_() {
+  if (!elKhungBD || !elLopZoom) return;
+
+  // --- Lăn chuột: Ctrl + lăn (hoặc chụm trên bàn di chuột); đã phóng to thì lăn để zoom ---
+  elKhungBD.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && BD_ZOOM.s <= 1.01) {
+      goiYTamBD_('Giữ phím Ctrl và lăn chuột để phóng to bản đồ');
+      return;
+    }
+    e.preventDefault();
+    const g = elKhungBD.getBoundingClientRect();
+    zoomBDQuanh_(Math.exp(-e.deltaY * 0.0025), e.clientX - g.left, e.clientY - g.top, false);
+  }, { passive: false });
+
+  // --- Kéo bằng chuột khi đã phóng to ---
+  let keo = null;
+  elKhungBD.addEventListener('mousedown', function (e) {
+    if (e.button !== 0 || BD_ZOOM.s <= 1.01) return;
+    if (e.target.closest && e.target.closest('.dk-zoom-bd, .nut-quay-lai')) return;
+    keo = { X: e.clientX, Y: e.clientY, x: BD_ZOOM.x, y: BD_ZOOM.y, di: false };
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!keo) return;
+    const dx = e.clientX - keo.X, dy = e.clientY - keo.Y;
+    if (!keo.di && Math.abs(dx) + Math.abs(dy) > 4) { keo.di = true; elKhungBD.classList.add('dang-keo'); }
+    if (keo.di) { BD_ZOOM.x = keo.x + dx; BD_ZOOM.y = keo.y + dy; apZoomBD_(false); }
+  });
+  window.addEventListener('mouseup', function () {
+    if (!keo) return;
+    BD_VUA_KEO = keo.di;
+    keo = null;
+    elKhungBD.classList.remove('dang-keo');
+    setTimeout(function () { BD_VUA_KEO = false; }, 0);
+  });
+  // Vừa kéo xong thì không tính là bấm vào lô
+  elKhungBD.addEventListener('click', function (e) {
+    if (BD_VUA_KEO) { e.stopPropagation(); e.preventDefault(); BD_VUA_KEO = false; }
+  }, true);
+
+  // --- Cảm ứng: chụm hai ngón để phóng, một ngón để kéo khi đã phóng ---
+  let cham = null;
+  const kc = function (t) { return Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY); };
+  elKhungBD.addEventListener('touchstart', function (e) {
+    const g = elKhungBD.getBoundingClientRect();
+    if (e.touches.length === 2) {
+      const t = e.touches;
+      cham = { loai: 'chum', d: kc(t) || 1, s: BD_ZOOM.s, x: BD_ZOOM.x, y: BD_ZOOM.y,
+               cx: (t[0].clientX + t[1].clientX) / 2 - g.left,
+               cy: (t[0].clientY + t[1].clientY) / 2 - g.top };
+      e.preventDefault();
+    } else if (e.touches.length === 1 && BD_ZOOM.s > 1.01) {
+      cham = { loai: 'keo', X: e.touches[0].clientX, Y: e.touches[0].clientY,
+               x: BD_ZOOM.x, y: BD_ZOOM.y, di: false };
+    } else {
+      cham = null;
+    }
+  }, { passive: false });
+
+  elKhungBD.addEventListener('touchmove', function (e) {
+    if (!cham) return;
+    const g = elKhungBD.getBoundingClientRect();
+    if (cham.loai === 'chum' && e.touches.length === 2) {
+      e.preventDefault();
+      const t = e.touches;
+      const sMoi = gioiHanTyLeBD_(cham.s * kc(t) / cham.d);
+      const cx = (t[0].clientX + t[1].clientX) / 2 - g.left;
+      const cy = (t[0].clientY + t[1].clientY) / 2 - g.top;
+      BD_ZOOM.s = sMoi;
+      BD_ZOOM.x = cx - (cham.cx - cham.x) * (sMoi / cham.s);
+      BD_ZOOM.y = cy - (cham.cy - cham.y) * (sMoi / cham.s);
+      apZoomBD_(false);
+    } else if (cham.loai === 'keo' && e.touches.length === 1) {
+      const dx = e.touches[0].clientX - cham.X, dy = e.touches[0].clientY - cham.Y;
+      if (!cham.di && Math.abs(dx) + Math.abs(dy) > 6) cham.di = true;
+      if (cham.di) {
+        e.preventDefault();
+        BD_ZOOM.x = cham.x + dx; BD_ZOOM.y = cham.y + dy;
+        apZoomBD_(false);
+      }
+    }
+  }, { passive: false });
+
+  elKhungBD.addEventListener('touchend', function (e) {
+    if (cham && cham.loai === 'keo' && cham.di) {
+      BD_VUA_KEO = true;
+      setTimeout(function () { BD_VUA_KEO = false; }, 350);
+    }
+    if (e.touches.length === 0) cham = null;
+    else if (cham && cham.loai === 'chum') cham = null;   // nhấc một ngón: kết thúc chụm
+  });
+
+  window.addEventListener('resize', function () { apZoomBD_(false); });
+  // Khung đổi kích thước (đổi tab, xoay màn hình, ảnh nền tải xong) → đo lại nhãn và giới hạn kéo
+  if (window.ResizeObserver) new ResizeObserver(function () { apZoomBD_(false); }).observe(elKhungBD);
+})();
+
+
+/***********************************************************************
+ * ★ V6.0 — LỌC NHANH THEO TRẠNG THÁI (một chạm, ngay trên bản đồ)
+ *  Dùng chung ô "Trạng thái" của bộ lọc → bảng Tra cứu đồng bộ theo.
+ ***********************************************************************/
+function veLocNhanhBD_() {
+  const hop = document.getElementById('locNhanhBD');
+  const sel = document.getElementById('locTrangThai');
+  if (!hop || !sel) return;
+  const L = BO_LOC_HIEN || docBoLoc();
+  const dangChon = sel.value || '';
+  const dem = {};
+  (DU_LIEU.nhaXuong || []).forEach(function (nx) {
+    if (!khopBoLoc(nx, L, 'locTrangThai')) return;
+    const tt = String(nx.TrangThai || '').trim();
+    if (tt) dem[tt] = (dem[tt] || 0) + 1;
+  });
+  const ds = (DU_LIEU.trangThai || []).map(function (t) { return String(t.TenTrangThai).trim(); })
+    .filter(function (ten) { return ten && ten !== 'Đã thuê'; });
+
+  const nut = function (gt, nhan, so, mau) {
+    return '<button type="button" class="nut-loc-nhanh' + (dangChon === gt ? ' dang-chon' : '') + '"'
+         + ' data-tt="' + _escHTML(gt) + '" aria-pressed="' + (dangChon === gt) + '">'
+         + (mau ? '<i class="o-mau" style="background:' + nenTrangThaiV5(gt, mau) + '"></i>' : '')
+         + _escHTML(nhan) + (so !== null ? ' <b>' + so + '</b>' : '') + '</button>';
+  };
+  hop.innerHTML = nut('', 'Tất cả', null, '')
+    + ds.map(function (ten) {
+        return nut(ten, ten === 'Trống' ? 'Còn trống' : ten, dem[ten] || 0, MAU_TRANG_THAI[ten] || MAU_MAC_DINH);
+      }).join('');
+  hop.querySelectorAll('.nut-loc-nhanh').forEach(function (b) {
+    b.onclick = function () { datLocTrangThaiBD_(b.dataset.tt); };
+  });
+}
+
+function datLocTrangThaiBD_(ten) {
+  const sel = document.getElementById('locTrangThai');
+  if (!sel) return;
+  if (ten && !Array.prototype.some.call(sel.options, function (o) { return o.value === ten; })) {
+    const o = document.createElement('option');
+    o.value = ten; o.textContent = ten;
+    sel.appendChild(o);
+  }
+  sel.value = ten || '';
+  apDungBoLoc();
+}
+
+/***********************************************************************
+ * ★ V6.0 — DẢI CHỈ SỐ & DANH SÁCH "CÒN TRỐNG" (phục vụ giới thiệu ngay trên app)
+ *  Số liệu diện tích / lấp đầy / sân bay lấy từ DM_ThongTinKCN;
+ *  số đơn vị còn trống đếm trực tiếp từ DS_NhaXuong.
+ ***********************************************************************/
+const TT_CON_TRONG = { 'Trống': 0, 'Sắp trống': 1 };
+
+function dsConTrongTheoPhamVi_() {
+  return (DU_LIEU.nhaXuong || []).filter(function (nx) {
+    if (!(String(nx.TrangThai || '').trim() in TT_CON_TRONG)) return false;
+    if (maKcnCuaNx_(nx) !== KCN_DANG_XEM) return false;
+    if (CAP_HIEN_TAI === 'cum' && nx.MaCum !== CUM_DANG_XEM) return false;
+    return true;
+  }).sort(function (a, b) {
+    return (TT_CON_TRONG[String(a.TrangThai).trim()] - TT_CON_TRONG[String(b.TrangThai).trim()])
+        || String(a.MaDonVi).localeCompare(String(b.MaDonVi), 'vi', { numeric: true });
+  });
+}
+
+function veDaiChiSoBD_() {
+  const el = document.getElementById('daiChiSoBD');
+  if (!el) return;
+  const soTrong = (DU_LIEU.nhaXuong || []).filter(function (nx) {
+    return String(nx.TrangThai || '').trim() === 'Trống' && maKcnCuaNx_(nx) === KCN_DANG_XEM;
+  }).length;
+  const ve = function (tt) {
+    const ds = tt ? chiSoNoiBatKCN_(tt, KCN_DANG_XEM) : [];
+    ds.push({ so: soTrong + ' đơn vị', nhan: 'Đang còn trống', noiBat: true });
+    el.innerHTML = ds.map(function (c) {
+      return '<div class="o-chi-so' + (c.noiBat ? ' noi-bat' : '') + '"><b>' + _escHTML(c.so) + '</b>'
+           + '<span>' + _escHTML(c.nhan) + '</span></div>';
+    }).join('');
+  };
+  ve(null);
+  if (typeof napTTKCN_ === 'function') napTTKCN_(function (tt) { if (tt) ve(tt); });
+}
+
+function veDsConTrongBD_() {
+  const el = document.getElementById('dsConTrongBD');
+  if (!el) return;
+  const ds = dsConTrongTheoPhamVi_();
+  const c = (CAP_HIEN_TAI === 'cum')
+    ? ((DU_LIEU.cum || []).filter(function (x) { return x.MaCum === CUM_DANG_XEM; })[0] || {})
+    : null;
+  const phamVi = c ? (c.TenCum || CUM_DANG_XEM) : layKCN_(KCN_DANG_XEM).ten;
+  const gioiHan = window.innerWidth >= 1280 ? ds.length : 6;   // màn hình hẹp: gọn 6 dòng đầu
+
+  let html = '<div class="dct-dau"><b>Còn trống</b> <span class="dct-so">' + ds.length + '</span>'
+           + '<div class="dct-pham-vi">' + _escHTML(phamVi) + '</div></div>';
+  if (!ds.length) {
+    html += '<p class="dct-rong">Hiện chưa có đơn vị còn trống trong khu vực này. '
+          + 'Vui lòng liên hệ Bộ phận Kinh doanh – Tổng hợp để được tư vấn.</p>';
+  } else {
+    html += '<div class="dct-ds">' + ds.slice(0, gioiHan).map(function (nx) {
+      const tt = String(nx.TrangThai).trim();
+      const dt = dinhDangSo(dienTichChinh_(nx), 'm²');
+      return '<button type="button" class="dct-muc" data-ma="' + _escHTML(nx.MaDonVi) + '">'
+           + '<span class="dct-ten">' + _escHTML(nx.TenNhaXuong || nx.MaDonVi) + '</span>'
+           + '<span class="dct-phu">' + _escHTML(_tenCum(nx.MaCum) || nx.MaCum || '')
+           +   (dt ? ' · ' + _escHTML(dt) : '') + '</span>'
+           + '<span class="chip chip-mem" style="--mau-tt:' + (MAU_TRANG_THAI[tt] || MAU_MAC_DINH) + '">'
+           +   _escHTML(tt) + '</span></button>';
+    }).join('') + '</div>';
+    if (ds.length > gioiHan) {
+      html += '<button type="button" class="dct-xem-them" onclick="datLocTrangThaiBD_(\'Trống\');chuyenTab(\'traCuu\')">'
+            + 'Xem các đơn vị Trống trong Tra cứu</button>';
+    }
+  }
+  el.innerHTML = html;
+  el.querySelectorAll('.dct-muc').forEach(function (b) {
+    b.onclick = function () { highlightLoDat(b.dataset.ma, true); };
+  });
+}
 </script>

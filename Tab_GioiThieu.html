@@ -50,11 +50,12 @@
 /* ---------- Dải số liệu nổi bật ---------- */
 .gt-noi-bat {
   background: #f5f8fc; border-bottom: 1px solid var(--xam-vien);
-  padding: 14px 22px; display: grid; gap: 24px;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 190px));
-  justify-content: start;
+  /* ★ V6.0: mỗi ô rộng theo nội dung để số liệu luôn nằm trên một dòng */
+  padding: 14px 22px; display: flex; flex-wrap: wrap; gap: 14px 32px;
+  justify-content: flex-start;
 }
-.gt-noi-bat .so   { font-size: 25px; font-weight: 700; color: var(--xanh-dam); line-height: 1.1; }
+.gt-noi-bat > * { min-width: 120px; }
+.gt-noi-bat .so   { font-size: 25px; font-weight: 700; color: var(--xanh-dam); line-height: 1.1; white-space: nowrap; }
 .gt-noi-bat .nhan { font-size: 12px; color: var(--xam-chu); margin-top: 3px; }
 
 /* ---------- Thanh điều hướng dính ---------- */
@@ -152,7 +153,8 @@
 @media (max-width: 640px) {
   .gt-hero { padding: 16px 14px; }
   .gt-hero h2 { font-size: 19px; }
-  .gt-noi-bat { padding: 14px; }
+  .gt-noi-bat { padding: 14px; gap: 12px 24px; }
+  .gt-noi-bat .so { font-size: 21px; }
   .gt-luoi { padding: 14px; }
   .gt-dong { flex-direction: column; gap: 2px; }
   .gt-dong .muc { flex: none; }

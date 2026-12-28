@@ -18,6 +18,16 @@ let PANEL_TL_CHON = new Set();   // các FileId đang được tick chọn trong
 
 const MAU_MAC_DINH = '#94a3b8';
 
+/* ★ V6.0 (PA B – đợt 1) — màu trạng thái theo bộ nhận diện.
+ *  "Đã thuê" chuyển sang xám trung tính để chỗ còn trống nổi bật trên bản đồ.
+ *  Muốn đổi lại màu theo Sheet: xoá dòng tương ứng ở đây. */
+const MAU_TT_THUONG_HIEU = {
+  'Trống'        : '#16a34a',
+  'Đang đàm phán': '#d97706',
+  // "Sắp trống" giữ màu theo Sheet: bản đồ nhận biết sọc chéo theo mã màu riêng của trạng thái này
+  'Đã thuê'      : '#94a3b8'
+};
+
 /* ★ V4.0 — Phiên truy cập (không chứa mật khẩu, chỉ chứa token đã ký)
  *   vaiTro: 'QuanTri' | 'NhapLieu' | 'ChiXem' | 'Khach' */
 let PHIEN_SUA = { token: '', email: '', hoTen: '', vaiTro: '' };
@@ -222,7 +232,10 @@ function khoiTaoApp(dl) {
   // Bảng màu trạng thái (xây lại từ đầu để tải lại không bị trùng)
   MAU_TRANG_THAI = {};
   (DU_LIEU.trangThai || []).forEach(function (t) {
-    MAU_TRANG_THAI[String(t.TenTrangThai).trim()] = t.MauSac || MAU_MAC_DINH;
+    const ten = String(t.TenTrangThai).trim();
+    // ★ V6.0: màu theo bộ nhận diện (ưu tiên hơn cột MauSac của DM_TrangThai cho 4 trạng thái chuẩn)
+    MAU_TRANG_THAI[ten] = MAU_TT_THUONG_HIEU[ten] || t.MauSac || MAU_MAC_DINH;
+    t.MauSac = MAU_TRANG_THAI[ten];   // chú giải, bảng, chip dùng cùng một màu
   });
 
   capNhatChipVaiTro();
@@ -288,6 +301,15 @@ function capNhatChipVaiTro() {
   // ★ V5.2 — khách không có dữ liệu cho các ô lọc nội bộ: ẩn đi và xoá giá trị cũ
   const thanhLoc = document.getElementById('thanhBoLoc');
   if (thanhLoc) thanhLoc.classList.toggle('la-khach', laKhach());
+
+  // ★ V6.0: đánh dấu chế độ khách cho toàn trang + gợi ý tìm kiếm không nhắc dữ liệu nội bộ
+  document.body.classList.toggle('che-do-khach', laKhach());
+  const oTim = document.getElementById('oTimKiem');
+  if (oTim) {
+    oTim.placeholder = laKhach()
+      ? 'Tìm mã, tên nhà xưởng, khu vực…'
+      : 'Tìm mã, tên, khách thuê, ngành nghề, số HĐ…';
+  }
   if (laKhach()) {
     ['locQuocTich', 'locCanBoPhuTrach', 'locHetHan', 'locNganhNghe', 'locDTMin', 'locDTMax']
       .forEach(function (id) {
@@ -548,6 +570,7 @@ function taoManHinhDangNhap() {
     +     '</div>'
     +     '<h2>KCN LONG THÀNH</h2>'
     +     '<p class="dn-mota">Hệ thống tra cứu nhà xưởng &amp; đất cho thuê</p>'
+    +     '<div class="dn-chi-so" id="dnChiSo"></div>'   // ★ V6.0: 3 số liệu nổi bật
 
     /* ---------- KHUNG 1: ĐĂNG NHẬP ---------- */
     +     '<div class="dn-khung" id="dnKhungDangNhap">'
@@ -631,6 +654,17 @@ function hienManHinhDangNhap() {
 
   chuyenSangDangNhap();
   dnHieuUngVao_();
+
+  // ★ V6.0 — số liệu nổi bật dưới tiêu đề (lấy từ DM_ThongTinKCN, không có thì để trống)
+  try {
+    napTTKCN_(function (tt) {
+      const el = document.getElementById('dnChiSo');
+      if (!el || !tt) return;
+      el.innerHTML = chiSoNoiBatKCN_(tt, 'LT').map(function (c) {
+        return '<div><b>' + _escHTML(c.so) + '</b><span>' + _escHTML(c.nhan) + '</span></div>';
+      }).join('');
+    });
+  } catch (e) {}
 
   // Gợi ý lại email đã dùng lần trước (desktop giữ được localStorage)
   try {
@@ -2162,8 +2196,24 @@ function moPanelChiTiet(ma) {
         + nhanLoaiHinh(nx) + '</span>'
         + '</div>';
 
+  // --- ★ V6.0: ảnh thực tế (nếu có) + ô số liệu chính, đọc được ngay khi mở ---
+  const idAnh = idDriveTuLink_(nx.LinkAnh);
+  if (idAnh) {
+    html += '<img class="anh-panel" alt="Hình ảnh ' + _escHTML(nx.TenNhaXuong || nx.MaDonVi) + '" '
+          + 'src="https://drive.google.com/thumbnail?id=' + idAnh + '&sz=w800" '
+          + 'loading="lazy" onerror="this.remove()">';
+  }
+  const dtChinh = dinhDangSo(dienTichChinh_(nx), 'm²');
+  html += '<div class="o-chi-so-panel">'
+        +   '<div><span>Diện tích</span><b>' + (dtChinh ? _escHTML(dtChinh) : 'Liên hệ') + '</b></div>'
+        +   '<div><span>Khu vực</span><b>' + _escHTML(_tenCum(nx.MaCum) || nx.MaCum || '—') + '</b></div>'
+        + '</div>';
+
   // --- THANH THAO TÁC NHANH — luôn nằm đầu panel, không cần cuộn ---
   html += '<div class="thanh-thao-tac">';
+  if (laKhach()) {   // ★ V6.0: khách — nút hành động chính là liên hệ tư vấn
+    html += '<button class="nut nut-chinh" onclick="moLienHeTuVan_(\'' + ma + '\')">📞 Liên hệ tư vấn</button>';
+  }
   html +=   '<button class="nut nut-brochure" onclick="moBrochure(\'' + ma + '\')">📤 Brochure &amp; Chia sẻ</button>';
   html +=   '<button class="nut nut-nhat" onclick="xemTrongBang(\'' + ma + '\')">📋 Xem trong bảng</button>';
   if (duocPhepSua()) {
@@ -2182,8 +2232,15 @@ function moPanelChiTiet(ma) {
           + '<a href="' + urlDinhVi + '" target="_blank" rel="noopener" class="nut nut-nhat">📍 Xem vị trí</a>'
           + '</div>';
   } else {
-    html += '<div class="canh-bao">⚠ Đơn vị này chưa có toạ độ Lat/Lng — '
-          + 'chưa dùng được chức năng dẫn đường.</div>';
+    // ★ V6.0: chưa có toạ độ lô → vẫn chỉ đường được tới khu/cụm công nghiệp
+    html += '<div class="nhom-nut-ban-do">'
+          + '<a href="' + linkChiDuongKCN_(nx) + '" target="_blank" rel="noopener" class="nut nut-maps">🚗 Chỉ đường đến KCN</a>'
+          + '</div>';
+    if (duocPhepSua()) {
+      // cảnh báo kỹ thuật chỉ hiện cho cán bộ có quyền sửa, không hiện cho khách
+      html += '<div class="canh-bao">⚠ Đơn vị này chưa có toạ độ Lat/Lng — '
+            + 'nút trên chỉ dẫn tới KCN, chưa tới đúng lô.</div>';
+    }
   }
 
   // --- Thông tin chung (nhận diện vị trí) ---
@@ -2481,6 +2538,7 @@ function dongPanel() {
   const pn = document.getElementById('panelChiTiet');
   const lp = document.getElementById('lopPhu');
   boHighlight();
+  if (typeof zoomBDKhoiPhuc_ === 'function') zoomBDKhoiPhuc_();   // ★ V6.0: thu bản đồ về như trước khi bấm lô
 
   // ★ V4.6 — không có Motion: giữ cơ chế CSS cũ
   if (!panelCoMotion_() || pn.classList.contains('an')) {
@@ -3344,4 +3402,127 @@ function nenTrangThaiV5(ten, mau) {
     ? 'repeating-linear-gradient(45deg,' + mau + ' 0 3px,#fff 3px 6px)'
     : mau;
 }
+
+/***********************************************************************
+ * ★ V6.0 (Phương án B) — TIỆN ÍCH DÙNG CHUNG
+ *  • Số liệu nổi bật & liên hệ lấy từ sheet DM_ThongTinKCN (qua layThongTinKCN),
+ *    không ghi cứng trong mã → cập nhật Sheet là app đổi theo.
+ ***********************************************************************/
+var TT_KCN_V6 = null, TT_KCN_V6_DANG_TAI = false, TT_KCN_V6_CHO = [];   // var: có thể được gọi trước khi khối này chạy tới
+
+/** Lấy thông tin KCN (dùng lại dữ liệu thẻ Giới thiệu nếu đã tải) */
+function napTTKCN_(xong) {
+  const coSan = (typeof TT_KCN !== 'undefined' && TT_KCN && TT_KCN.dong && TT_KCN.dong.length)
+    ? TT_KCN : TT_KCN_V6;
+  if (coSan) { xong(coSan); return; }
+  TT_KCN_V6_CHO.push(xong);
+  if (TT_KCN_V6_DANG_TAI) return;
+  TT_KCN_V6_DANG_TAI = true;
+  const traVe = function (kq) {
+    TT_KCN_V6_DANG_TAI = false;
+    if (kq) TT_KCN_V6 = kq;
+    const ds = TT_KCN_V6_CHO; TT_KCN_V6_CHO = [];
+    ds.forEach(function (f) { try { f(kq || null); } catch (e) {} });
+  };
+  google.script.run
+    .withSuccessHandler(function (kq) { traVe(kq || { dong: [] }); })
+    .withFailureHandler(function () { traVe(null); })
+    .layThongTinKCN({ token: PHIEN_SUA.token || '' });
+}
+
+function dongTTKCN_(tt, maKCN) {
+  return ((tt && tt.dong) || []).filter(function (d) { return (d.maKCN || 'LT') === (maKCN || 'LT'); });
+}
+
+/** 3 số liệu cho dải chỉ số: tổng diện tích, tỷ lệ lấp đầy, khoảng cách sân bay */
+function chiSoNoiBatKCN_(tt, maKCN) {
+  const ds = dongTTKCN_(tt, maKCN);
+  const tim = function (icon) {
+    return ds.filter(function (d) { return d.icon === icon && d.noiBat; })[0]
+        || ds.filter(function (d) { return d.icon === icon; })[0];
+  };
+  const kq = [];
+  const dt = tim('📐');
+  if (dt) kq.push({ so: dt.giaTri.vi, nhan: 'Tổng diện tích' });
+  const lapDay = tim('📈');
+  if (lapDay) {
+    const pt = String(lapDay.giaTri.vi).match(/([\d.,]+\s*%)/);
+    kq.push({ so: pt ? pt[1].replace(/\s+/g, '') : lapDay.giaTri.vi, nhan: 'Tỷ lệ lấp đầy' });
+  }
+  const sanBay = ds.filter(function (d) { return d.icon === '✈️' && /long thành/i.test(d.muc.vi); })[0] || tim('✈️');
+  if (sanBay) kq.push({ so: sanBay.giaTri.vi, nhan: 'Đến sân bay Long Thành' });
+  return kq;
+}
+
+/** Mã tệp Drive từ đường dẫn chia sẻ (…/d/ID/… hoặc …?id=ID) */
+function idDriveTuLink_(link) {
+  const m = String(link || '').match(/\/d\/([\w-]{20,})|[?&]id=([\w-]{20,})/);
+  return m ? (m[1] || m[2]) : '';
+}
+
+/** Chỉ đường tới khu/cụm công nghiệp chứa đơn vị (khi lô chưa có toạ độ) */
+function linkChiDuongKCN_(nx) {
+  const maKCN = (typeof maKcnCuaNx_ === 'function' && nx) ? maKcnCuaNx_(nx) : 'LT';
+  const dich = (maKCN === 'LP') ? 'Cụm công nghiệp Long Phước 1, Đồng Nai' : 'Khu công nghiệp Long Thành, Đồng Nai';
+  return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dich);
+}
+
+function linkDienThoai_(so) {
+  let d = String(so || '').replace(/[^\d+]/g, '');
+  if (/^84/.test(d)) d = '+' + d;
+  return d ? 'tel:' + d : '';
+}
+
+/** Hộp liên hệ tư vấn cho khách: đầu mối, điện thoại, email (theo DM_ThongTinKCN) */
+function moLienHeTuVan_(ma) {
+  const nx = timNhaXuong(ma);
+  const maKCN = (typeof maKcnCuaNx_ === 'function' && nx) ? maKcnCuaNx_(nx) : 'LT';
+  napTTKCN_(function (tt) {
+    const lay = function (icon) {
+      return dongTTKCN_(tt, maKCN).filter(function (d) { return d.icon === icon; })[0]
+          || dongTTKCN_(tt, 'LT').filter(function (d) { return d.icon === icon; })[0];
+    };
+    const dauMoi = lay('📞'), dt = lay('☎️'), email = lay('✉️');
+    const dong = [];
+    if (dauMoi) dong.push({ nhan: 'Đầu mối', giaTri: dauMoi.giaTri.vi });
+    if (dt)     dong.push({ nhan: 'Điện thoại', giaTri: dt.giaTri.vi, link: linkDienThoai_(dt.giaTri.vi) });
+    if (email)  dong.push({ nhan: 'Email', giaTri: email.giaTri.vi, link: 'mailto:' + email.giaTri.vi
+                            + '?subject=' + encodeURIComponent('Tư vấn thuê ' + ((nx && (nx.TenNhaXuong || nx.MaDonVi)) || '')) });
+    if (!dong.length) {
+      alert('Chưa tải được thông tin liên hệ. Vui lòng xem mục "Chủ đầu tư" ở thẻ Giới thiệu KCN.');
+      return;
+    }
+    hienHopLienHe_('Liên hệ tư vấn' + (nx ? ' – ' + (nx.TenNhaXuong || nx.MaDonVi) : ''), dong);
+  });
+}
+
+function hienHopLienHe_(tieuDe, dong) {
+  let lop = document.getElementById('hopLienHeV6');
+  if (!lop) {
+    lop = document.createElement('div');
+    lop.id = 'hopLienHeV6';
+    lop.setAttribute('role', 'dialog');
+    lop.setAttribute('aria-modal', 'true');
+    lop.addEventListener('click', function (e) { if (e.target === lop) lop.classList.add('an'); });
+    document.body.appendChild(lop);
+  }
+  lop.className = '';
+  lop.innerHTML = '<div class="hop-v5 hop-lien-he"><h3>' + _escHTML(tieuDe) + '</h3>'
+    + dong.map(function (d) {
+        return '<div class="lh-dong"><span class="lh-nhan">' + _escHTML(d.nhan) + '</span>'
+             + (d.link ? '<a href="' + _escHTML(d.link) + '">' + _escHTML(d.giaTri) + '</a>'
+                       : '<span>' + _escHTML(d.giaTri) + '</span>')
+             + '</div>';
+      }).join('')
+    + '<div class="dong-nut"><button type="button" class="chinh">Đóng</button></div></div>';
+  const nut = lop.querySelector('button.chinh');
+  nut.onclick = function () { lop.classList.add('an'); };
+  setTimeout(function () { nut.focus(); }, 30);
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' && e.key !== 'Esc') return;
+  const lop = document.getElementById('hopLienHeV6');
+  if (lop && !lop.classList.contains('an')) { lop.classList.add('an'); e.stopImmediatePropagation(); }
+}, true);
 </script>
