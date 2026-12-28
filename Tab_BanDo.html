@@ -706,8 +706,7 @@ function dungSVG(viewBox, anhNen, vungList) {
       ? '<defs><pattern id="vanSapTrong" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
       + '<rect width="16" height="16" fill="#fff"></rect><rect width="9" height="16" fill="' + mauSapTrong + '"></rect></pattern></defs>'
       : '') + vungList.map(function (v) {
-    const t = tamPolygon(v.diem);
-    const cn = coChuNhanBD_(v.diem, v.nhan, v.nhanPhu);   // ★ V6.0: cỡ chữ theo độ lớn lô
+    const t = khungPolygonBD_(v.diem);   // ★ V6.0: tâm theo diện tích + khung bao để đặt nhãn
     const mauDaThue = MAU_TRANG_THAI['Đã thuê'];
     const cls = 'vung-bam'
               + (v.loai === 'cum' ? ' la-cum' : '')
@@ -716,11 +715,13 @@ function dungSVG(viewBox, anhNen, vungList) {
               + ((v.mau === MAU_CUM.daLapDay || (mauDaThue && v.mau === mauDaThue)) ? ' da-thue' : '');
     return '<polygon class="' + cls + '" data-ma="' + v.ma + '" data-loai="' + v.loai + '" '
          +   'points="' + v.diem + '" fill="' + (mauSapTrong && v.mau === mauSapTrong ? 'url(#vanSapTrong)' : v.mau) + '"><title>' + v.tip + '</title></polygon>'
-         + '<text class="nhan-vung" x="' + t.x + '" y="' + (t.y + cn.dy) + '" data-fs="' + cn.fs + '"'
-         +   ' style="font-size:' + cn.fs + 'px;stroke-width:' + cn.vien + 'px">' + v.nhan + '</text>'
-         + (v.nhanPhu
-             ? '<text class="nhan-phu" x="' + t.x + '" y="' + (t.y + cn.dyPhu) + '" data-fs="' + cn.fsPhu + '"'
-             +   ' style="font-size:' + cn.fsPhu + 'px;stroke-width:' + cn.vienPhu + 'px">' + v.nhanPhu + '</text>'
+         // ★ V6.0: nhãn gom theo nhóm; cỡ chữ và ẩn/hiện do capNhatNhanBD_ tính theo mức phóng
+         + (v.nhan
+             ? '<g class="nhan-nhom" data-loai="' + v.loai + '" data-cx="' + t.x + '" data-cy="' + t.y + '"'
+             +   ' data-w="' + t.w + '" data-h="' + t.h + '" data-dt="' + t.dt + '">'
+             +   '<text class="nhan-vung" x="' + t.x + '" y="' + t.y + '">' + v.nhan + '</text>'
+             +   (v.nhanPhu ? '<text class="nhan-phu" x="' + t.x + '" y="' + t.y + '">' + v.nhanPhu + '</text>' : '')
+             + '</g>'
              : '');
   }).join('');
 
@@ -736,24 +737,27 @@ function dungSVG(viewBox, anhNen, vungList) {
 }
 
 /**
- * ★ V6.0 — Cỡ chữ nhãn theo kích thước lô (lô lớn chữ lớn, như bản vẽ gốc).
- *  Trả về cỡ chữ (đơn vị viewBox) và độ dời dọc để 1–2 dòng nằm giữa lô.
+ * ★ V6.0 — Khung bao, diện tích và tâm (theo diện tích) của một vùng.
+ *  Tâm theo diện tích đặt nhãn đúng giữa lô hơn trung bình các đỉnh.
  */
-function coChuNhanBD_(chuoi, nhan, nhanPhu) {
+function khungPolygonBD_(chuoi) {
   const ds = String(chuoi).trim().split(/\s+/).map(function (c) {
     const p = c.split(','); return [parseFloat(p[0]), parseFloat(p[1])];
   });
   const xs = ds.map(function (p) { return p[0]; }), ys = ds.map(function (p) { return p[1]; });
-  const w = Math.max.apply(null, xs) - Math.min.apply(null, xs);
-  const h = Math.max.apply(null, ys) - Math.min.apply(null, ys);
-  const dai = Math.max(String(nhan || '').length, 3);
-  let fs = Math.min(w * 0.86 / (dai * 0.62), h * (nhanPhu ? 0.26 : 0.34), 40);
-  fs = Math.max(13, Math.round(fs));
-  const fsPhu = Math.max(11, Math.round(fs * 0.62));
-  const dy = nhanPhu ? Math.round(fs * 0.1) : Math.round(fs * 0.35);
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < ds.length; i++) {
+    const p = ds[i], q = ds[(i + 1) % ds.length];
+    const k = p[0] * q[1] - q[0] * p[1];
+    a += k; cx += (p[0] + q[0]) * k; cy += (p[1] + q[1]) * k;
+  }
+  const tb = tamPolygon(chuoi);
+  const ok = Math.abs(a) > 1;
   return {
-    fs: fs, fsPhu: fsPhu, dy: dy, dyPhu: dy + Math.round(fsPhu * 1.25),
-    vien: Math.max(3, Math.round(fs * 0.22)), vienPhu: Math.max(2.5, Math.round(fsPhu * 0.24))
+    x: Math.round(ok ? cx / (3 * a) : tb.x), y: Math.round(ok ? cy / (3 * a) : tb.y),
+    w: Math.round(Math.max.apply(null, xs) - Math.min.apply(null, xs)),
+    h: Math.round(Math.max.apply(null, ys) - Math.min.apply(null, ys)),
+    dt: Math.round(Math.abs(a) / 2)
   };
 }
 
@@ -1289,24 +1293,76 @@ function zoomBDToiVung_(p, chuaPanel) {
   apZoomBD_(true);
 }
 
-/** Ẩn nhãn khi chữ hiển thị nhỏ hơn 6px (đọc không được, chỉ gây rối) */
+/**
+ * ★ V6.0 — Nhãn bản đồ kiểu bản đồ số:
+ *  • Cỡ chữ cố định trên màn hình (cụm 14px, lô lớn 13px, lô nhỏ 12px, dòng phụ 10.5px),
+ *    không to nhỏ theo kích thước lô; phóng to bản đồ thì chữ giữ nguyên cỡ.
+ *  • Ưu tiên cụm và lô lớn; nhãn nào không vừa lô hoặc đè lên nhãn đã đặt thì tạm ẩn,
+ *    phóng to sẽ hiện thêm.
+ */
+let _henNhanBD = 0;
 function capNhatNhanBD_() {
+  if (_henNhanBD) return;
+  _henNhanBD = requestAnimationFrame(function () { _henNhanBD = 0; datNhanBD_(); });
+}
+
+function datNhanBD_() {
   if (!elSvg || !elKhungBD) return;
   if (!elKhungBD.clientWidth) return;   // tab đang ẩn: đo lại khi khung hiện ra
   const vb = String(elSvg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
   const rongVB = vb[2] || 1000;
-  const tyLe = (elKhungBD.clientWidth / rongVB) * BD_ZOOM.s;
-  // ★ V6.0: mỗi nhãn có cỡ chữ riêng → ẩn/hiện từng nhãn theo cỡ hiển thị thực
-  let soAn = 0, soNhan = 0;
-  elSvg.querySelectorAll('text.nhan-vung, text.nhan-phu').forEach(function (t) {
-    const an = (Number(t.dataset.fs) || 15) * tyLe < 6.5;
-    t.classList.toggle('an', an);
-    if (t.classList.contains('nhan-vung')) { soNhan++; if (an) soAn++; }
+  const tyLe = (elKhungBD.clientWidth / rongVB) * BD_ZOOM.s;   // px màn hình / đơn vị bản đồ
+  if (!(tyLe > 0)) return;
+
+  // (1) Đặt cỡ chữ và hiện tạm toàn bộ để đo
+  const ds = Array.prototype.map.call(elSvg.querySelectorAll('g.nhan-nhom'), function (g) {
+    const m = g.querySelector('text.nhan-vung'), p = g.querySelector('text.nhan-phu');
+    const cum = g.dataset.loai === 'cum';
+    const w = +g.dataset.w, h = +g.dataset.h;
+    const fsPx = cum ? 14 : (Math.min(w, h) * tyLe >= 90 ? 13 : 12);
+    const d = { g: g, m: m, p: p, cum: cum, w: w, h: h, cx: +g.dataset.cx, cy: +g.dataset.cy,
+                dt: +g.dataset.dt, fs: fsPx / tyLe, fsP: (cum ? 11 : 10.5) / tyLe };
+    m.style.fontSize = d.fs + 'px';  m.style.strokeWidth = (3 / tyLe) + 'px';
+    m.classList.remove('an');
+    if (p) { p.style.fontSize = d.fsP + 'px'; p.style.strokeWidth = (2.5 / tyLe) + 'px'; p.classList.remove('an'); }
+    return d;
   });
-  const anChinh = soNhan > 0 && soAn * 2 > soNhan;
+  ds.forEach(function (d) {
+    d.wm = d.m.getComputedTextLength();
+    d.wp = d.p ? d.p.getComputedTextLength() : 0;
+  });
+
+  // (2) Đặt nhãn theo thứ tự ưu tiên, bỏ nhãn chồng lên nhau
+  ds.sort(function (a, b) { return (b.cum - a.cum) || (b.dt - a.dt); });
+  const daDat = [], dem = 4 / tyLe;
+  const cham = function (r) {
+    return daDat.some(function (q) { return r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]; });
+  };
+  const hop = function (x, y1, y2, rong) { return [x - rong / 2 - dem, y1 - dem, x + rong / 2 + dem, y2 + dem]; };
+  let soAn = 0;
+  ds.forEach(function (d) {
+    const vuaRong = d.wm <= d.w * 1.2 || d.cum;
+    const vuaCao  = d.fs * 0.9 <= d.h;
+    // thử 2 dòng (tên + dòng phụ)
+    if (d.p && vuaRong && d.wp <= d.w * 1.05 && (d.fs + d.fsP * 1.3) <= d.h) {
+      const yM = d.cy - d.fsP * 0.25, yP = yM + d.fsP * 1.35;
+      const r = hop(d.cx, yM - d.fs * 0.8, yP + d.fsP * 0.25, Math.max(d.wm, d.wp));
+      if (!cham(r)) {
+        d.m.setAttribute('y', yM); d.p.setAttribute('y', yP); daDat.push(r); return;
+      }
+    }
+    if (d.p) d.p.classList.add('an');
+    // 1 dòng
+    const yM = d.cy + d.fs * 0.35;
+    const r = hop(d.cx, yM - d.fs * 0.8, yM + d.fs * 0.2, d.wm);
+    if (vuaRong && vuaCao && !cham(r)) { d.m.setAttribute('y', yM); daDat.push(r); return; }
+    d.m.classList.add('an'); soAn++;
+  });
+
+  const anChinh = ds.length > 0 && soAn * 3 > ds.length;
   const goiY = document.getElementById('goiYZoomBD');
   if (goiY && !goiY.dataset.tam) {
-    goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để xem tên lô' : '';
+    goiY.textContent = anChinh ? 'Chụm hai ngón hoặc bấm + để xem thêm tên lô' : '';
     goiY.classList.toggle('hien', anChinh);
   }
 }
