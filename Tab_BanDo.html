@@ -692,6 +692,11 @@ function dungSVG(viewBox, anhNen, vungList) {
   elSvg.setAttribute('viewBox', viewBox || '0 0 1000 700');
 
   if (anhNen) {
+    // ★ V6.2: đổi sang ảnh khác → ẩn ảnh cũ cho tới khi ảnh mới tải xong (không hiện nhầm bản đồ)
+    if (elAnh.getAttribute('src') !== anhNen) {
+      elAnh.style.opacity = '0';
+      elAnh.onload = elAnh.onerror = function () { elAnh.style.opacity = ''; };
+    }
     elAnh.src = anhNen;
     elAnh.style.display = 'block';
     elSvg.classList.add('co-anh-nen');
@@ -782,6 +787,7 @@ function veBanDoTong() {
   CUM_DANG_XEM = null;
   veDaiChiSoBD_();      // ★ V6.0
   veDsConTrongBD_();    // ★ V6.0
+  veLocNhanhBD_();      // ★ V6.2: số trên nút lọc nhanh theo KCN/CCN đang xem
 
   document.getElementById('ddPhanCach').classList.add('an');
   document.getElementById('ddTenCum').classList.add('an');
@@ -862,13 +868,19 @@ function veBanDoTong() {
 
   dungSVG(ch[kcn.khoaViewBox],
           (kcn.khoaAnhV6 && ch[kcn.khoaAnhV6]) || ch[kcn.khoaAnh], vung);   // ★ V5.0 / V6.0
+  // ★ V6.2: che bảng "KÝ HIỆU/SYMBOL" in sẵn trên ảnh gốc (màu ô tím "đất cho thuê" mâu thuẫn
+  //   với chú giải của app). Toạ độ theo ảnh 2400 x 2505 của KCN Long Thành.
+  if (kcn.ma === MA_KCN_MAC_DINH && String(ch[kcn.khoaViewBox] || '').trim() === '0 0 2400 2505') {
+    elSvg.insertAdjacentHTML('afterbegin',
+      '<rect class="che-chu-giai-cu" x="1725" y="2075" width="672" height="295" fill="#fff" pointer-events="none"></rect>');
+  }
 
   const soCum = vung.filter(function (v) { return v.loai === 'cum'; }).length;
   const soLo  = vung.length - soCum;
   document.getElementById('ghiChuBanDo').innerHTML = (kcn.ma === MA_KCN_MAC_DINH)
-    ? '💡 Bấm vào <b>cụm xưởng</b> (viền trắng đậm) để xem mặt bằng chi tiết. '
-      + 'Bấm vào <b>lô đất công nghiệp</b> để xem thông tin ngay. — Hiện có <b>'
-      + soCum + '</b> cụm và <b>' + soLo + '</b> lô đất.'
+    ? '💡 <span>Bấm vào cụm xưởng (viền trắng đậm) để xem mặt bằng chi tiết. '
+      + 'Bấm vào lô đất công nghiệp để xem thông tin ngay.</span> — <b>Hiện có '
+      + soCum + ' cụm và ' + soLo + ' lô đất.</b>'
     : '💡 Bản đồ quy hoạch <b>' + kcn.ten + '</b>. Bấm vào từng <b>khu đất</b> '
       + '(viền trắng đậm) để xem mặt bằng và các lô chi tiết. — Hiện có <b>'
       + soCum + '</b> khu đất.';
@@ -1044,8 +1056,9 @@ function veChiTietCum() {
 
   const tk = thongKeCum(maCum);
   document.getElementById('ghiChuBanDo').innerHTML =
-    '💡 Bấm vào <b>nhà xưởng</b> để xem chi tiết. — Cụm này có <b>' + tk.tong
-    + '</b> đơn vị, <b style="color:#16a34a">' + tk.trong + '</b> còn trống.';
+    // ★ V6.2: mỗi câu một khối để đổi ngôn ngữ dịch được trọn câu
+    '💡 <span>Bấm vào nhà xưởng để xem chi tiết.</span> — <b>Cụm này có ' + tk.tong
+    + ' đơn vị, ' + tk.trong + ' còn trống.</b>';
 }
 
 
@@ -1319,7 +1332,8 @@ function datNhanBD_() {
     const m = g.querySelector('text.nhan-vung'), p = g.querySelector('text.nhan-phu');
     const cum = g.dataset.loai === 'cum';
     const w = +g.dataset.w, h = +g.dataset.h;
-    const fsPx = cum ? 14 : (Math.min(w, h) * tyLe >= 90 ? 13 : 12);
+    const hep = elKhungBD.clientWidth < 760;   // ★ V6.2: màn hình hẹp → tên cụm nhỏ lại
+    const fsPx = cum ? (hep ? 11 : 14) : (Math.min(w, h) * tyLe >= 90 ? 13 : 12);
     const d = { g: g, m: m, p: p, cum: cum, w: w, h: h, cx: +g.dataset.cx, cy: +g.dataset.cy,
                 dt: +g.dataset.dt, fs: fsPx / tyLe, fsP: (cum ? 11 : 10.5) / tyLe };
     m.style.fontSize = d.fs + 'px';  m.style.strokeWidth = (3 / tyLe) + 'px';
@@ -1358,6 +1372,45 @@ function datNhanBD_() {
       d.m.setAttribute('y', d.cy + fs * 0.35);
       if (d.p) d.p.classList.add('an');
     }
+  });
+
+  // (3) ★ V6.2: tên cụm (giai đoạn, khu dân cư) không được đè lên nhau.
+  //     Đè nhau → bỏ dòng phụ trước; vẫn đè → đẩy nhãn sau xuống dưới nhãn trước.
+  const cumDs = ds.filter(function (d) { return d.cum; })
+                  .sort(function (a, b) { return a.cy - b.cy; });
+  const khung = function (d) {
+    try {
+      const b1 = d.m.getBBox();
+      let b = { x: b1.x, y: b1.y, w: b1.width, h: b1.height };
+      if (d.p && !d.p.classList.contains('an')) {
+        const b2 = d.p.getBBox();
+        const x = Math.min(b.x, b2.x), y = Math.min(b.y, b2.y);
+        b = { x: x, y: y, w: Math.max(b.x + b.w, b2.x + b2.width) - x, h: Math.max(b.y + b.h, b2.y + b2.height) - y };
+      }
+      return b;
+    } catch (e) { return null; }
+  };
+  const de = function (a, b) {
+    return a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  };
+  const daDat = [];
+  cumDs.forEach(function (d) {
+    let k = khung(d);
+    if (daDat.some(function (q) { return de(k, q.k); })) {
+      if (d.p) { d.p.classList.add('an'); d.m.setAttribute('y', d.cy + parseFloat(d.m.style.fontSize) * 0.35); }
+      daDat.forEach(function (q) {
+        if (q.d.p && de(khung(q.d), k)) { q.d.p.classList.add('an'); q.k = khung(q.d); }
+      });
+      k = khung(d);
+      for (let lan = 0; lan < 3; lan++) {
+        const vuong = daDat.filter(function (q) { return de(k, q.k); })[0];
+        if (!vuong) break;
+        const day = (vuong.k.y + vuong.k.h + 2 / tyLe) - k.y;   // đẩy xuống ngay dưới nhãn trước
+        d.m.setAttribute('y', (+d.m.getAttribute('y')) + day);
+        k = khung(d);
+      }
+    }
+    daDat.push({ d: d, k: k });
   });
 
   const anChinh = ds.length > 0 && soAn * 3 > ds.length;   // nhiều tên đang rất nhỏ
@@ -1504,6 +1557,7 @@ function veLocNhanhBD_() {
   const dem = {};
   (DU_LIEU.nhaXuong || []).forEach(function (nx) {
     if (!khopBoLoc(nx, L, 'locTrangThai')) return;
+    if (maKcnCuaNx_(nx) !== KCN_DANG_XEM) return;   // ★ V6.2: chỉ đếm KCN/CCN đang xem
     const tt = String(nx.TrangThai || '').trim();
     if (tt) dem[tt] = (dem[tt] || 0) + 1;
   });
@@ -1516,6 +1570,8 @@ function veLocNhanhBD_() {
          + (mau ? '<i class="o-mau" style="background:' + nenTrangThaiV5(gt, mau) + '"></i>' : '')
          + _escHTML(nhan) + (so !== null ? ' <b>' + so + '</b>' : '') + '</button>';
   };
+  // ★ V6.2: KCN/CCN chưa có lô nào → ẩn hàng nút lọc (toàn số 0, không có ích)
+  hop.hidden = !(DU_LIEU.nhaXuong || []).some(function (nx) { return maKcnCuaNx_(nx) === KCN_DANG_XEM; });
   hop.innerHTML = nut('', 'Tất cả', null, '')
     + ds.map(function (ten) {
         return nut(ten, ten === 'Trống' ? 'Còn trống' : ten, dem[ten] || 0, MAU_TRANG_THAI[ten] || MAU_MAC_DINH);
@@ -1559,12 +1615,19 @@ function dsConTrongTheoPhamVi_() {
 function veDaiChiSoBD_() {
   const el = document.getElementById('daiChiSoBD');
   if (!el) return;
-  const soTrong = (DU_LIEU.nhaXuong || []).filter(function (nx) {
-    return String(nx.TrangThai || '').trim() === 'Trống' && maKcnCuaNx_(nx) === KCN_DANG_XEM;
-  }).length;
+  const demTT = function (ten) {
+    return (DU_LIEU.nhaXuong || []).filter(function (nx) {
+      return String(nx.TrangThai || '').trim() === ten && maKcnCuaNx_(nx) === KCN_DANG_XEM;
+    }).length;
+  };
+  const soTrong = demTT('Trống'), soSap = demTT('Sắp trống');   // ★ V6.2: tách số sắp trống
+  // ★ V6.2: KCN/CCN chưa khai báo lô nào (VD CCN Long Phước 1) → không hiện "0 đơn vị" gây hiểu nhầm là hết chỗ
+  const chuaCoLo = !(DU_LIEU.nhaXuong || []).some(function (nx) { return maKcnCuaNx_(nx) === KCN_DANG_XEM; });
   const ve = function (tt) {
     const ds = tt ? chiSoNoiBatKCN_(tt, KCN_DANG_XEM) : [];
-    ds.push({ so: soTrong + ' đơn vị', nhan: 'Đang còn trống', noiBat: true });
+    ds.push(chuaCoLo
+      ? { so: 'Liên hệ', nhan: 'Quỹ đất còn trống', noiBat: true }
+      : { so: soTrong + ' đơn vị', nhan: 'Đang còn trống' + (soSap ? ' · ' + soSap + ' sắp trống' : ''), noiBat: true });
     el.innerHTML = ds.map(function (c) {
       return '<div class="o-chi-so' + (c.noiBat ? ' noi-bat' : '') + '"><b>' + _escHTML(c.so) + '</b>'
            + '<span>' + _escHTML(c.nhan) + '</span></div>';
@@ -1584,8 +1647,12 @@ function veDsConTrongBD_() {
   const phamVi = c ? (c.TenCum || CUM_DANG_XEM) : layKCN_(KCN_DANG_XEM).ten;
   const gioiHan = window.innerWidth >= 1280 ? ds.length : 6;   // màn hình hẹp: gọn 6 dòng đầu
 
-  let html = '<div class="dct-dau"><b>Còn trống</b> <span class="dct-so">' + ds.length + '</span>'
-           + '<div class="dct-pham-vi">' + _escHTML(phamVi) + '</div></div>';
+  // ★ V6.2: số trên đầu danh sách khớp dải chỉ số (chỉ đếm "Trống"); sắp trống ghi riêng
+  const soTrongDs = ds.filter(function (nx) { return String(nx.TrangThai).trim() === 'Trống'; }).length;
+  const soSapDs = ds.length - soTrongDs;
+  let html = '<div class="dct-dau"><b>Còn trống</b> <span class="dct-so">' + soTrongDs + '</span>'
+           + '<div class="dct-pham-vi">' + _escHTML(phamVi)
+           + (soSapDs ? ' · ' + soSapDs + ' sắp trống' : '') + '</div></div>';
   if (!ds.length) {
     html += '<p class="dct-rong">Hiện chưa có đơn vị còn trống trong khu vực này. '
           + 'Vui lòng liên hệ Bộ phận Kinh doanh – Tổng hợp để được tư vấn.</p>';

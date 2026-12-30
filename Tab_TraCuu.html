@@ -187,6 +187,15 @@ const O_DINH_DANH = {
 };
 
 function cotDinhDanhTheoLoaiHinh(loaiHinh) {
+  // ★ V6.2: khách không thấy cột "Mã" (mã nội bộ, chưa thống nhất); tên đơn vị đứng đầu
+  if (laKhach()) {
+    return cotDinhDanhGoc_(loaiHinh).filter(function (c) { return c !== 'Mã'; })
+      .reduce(function (kq, c) { if (kq.indexOf(c) < 0) kq.push(c); return kq; }, ['Tên nhà xưởng']);
+  }
+  return cotDinhDanhGoc_(loaiHinh);
+}
+
+function cotDinhDanhGoc_(loaiHinh) {
   if (loaiHinh === 'Nhà xưởng')    return ['Mã', 'Tên nhà xưởng', 'Trạng thái'];
   if (loaiHinh === 'Đất cho thuê') return ['Mã', 'Trạng thái'];
   if (loaiHinh === 'Đất ở KDC')    return ['Mã', 'Tên nhà xưởng', 'Trạng thái'];   // ★ V4.7

@@ -143,7 +143,7 @@ function themThongTinLongPhuoc() {
       'Công ty Cổ phần Sonadezi Long Thành', 'Sonadezi Long Thanh Shareholding Company', '索纳德西隆城股份公司', '🏢', ''],
     [N.CDT, 20, 'Địa chỉ', 'Address', '地址',
       'KCN Long Thành, xã An Phước, TP. Đồng Nai, Việt Nam', 'Long Thanh Industrial Zone, An Phuoc commune, Dong Nai city, Vietnam', '越南同奈市安福社隆城工业区', '📍', ''],
-    [N.CDT, 30, 'Điện thoại', 'Tel', '电话', '84-251-3514494', '84-251-3514494', '84-251-3514494', '☎️', ''],
+    [N.CDT, 30, 'Điện thoại', 'Tel', '电话', '0251 3514 494', '+84 251 3514 494', '+84 251 3514 494', '☎️', ''],
     [N.CDT, 40, 'Thư điện tử', 'Email', '电子邮箱', 'longthanhiz@szl.com.vn', 'longthanhiz@szl.com.vn', 'longthanhiz@szl.com.vn', '✉️', ''],
     [N.CDT, 50, 'Trang thông tin', 'Website', '网站', 'www.szl.com.vn', 'www.szl.com.vn', 'www.szl.com.vn', '🌐', ''],
     [N.CDT, 60, 'Ngày thành lập CCN', 'Establishment', '工业集群成立日期',

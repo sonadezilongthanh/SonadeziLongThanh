@@ -1,0 +1,335 @@
+<style>
+/* ★ V6.2 — Nút chọn ngôn ngữ trên thanh tiêu đề (dùng chung cho cả app) */
+.chon-nn-app { display: inline-flex; gap: 2px; margin-left: 10px; vertical-align: middle;
+  background: rgba(255,255,255,.14); border-radius: 999px; padding: 2px; }
+.chon-nn-app button { border: 0; background: transparent; color: #fff; font: inherit; font-size: 12px;
+  font-weight: 600; min-width: 34px; min-height: 28px; padding: 0 8px; border-radius: 999px; cursor: pointer; }
+.chon-nn-app button[aria-pressed="true"] { background: #fff; color: var(--xanh-dam, #0B4696); }
+.chon-nn-app button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+@media (max-width: 640px) {
+  .chon-nn-app { margin-left: 6px; }
+  .chon-nn-app button { min-width: 30px; padding: 0 6px; }
+}
+</style>
+<script>
+/***********************************************************************
+ * ★ V6.2 — ĐỔI NGÔN NGỮ CHO CẢ APP (Tiếng Việt / English / 中文)
+ *  • Trước đây chỉ thẻ Giới thiệu đổi được ngôn ngữ. Nay nút trên thanh
+ *    tiêu đề đổi cả thẻ Bản đồ, Tra cứu, khung chi tiết, hộp liên hệ.
+ *  • Cách làm: giữ nguyên mã tiếng Việt; khi chọn EN/中文 thì dịch các
+ *    chữ giao diện theo bảng TU_DIEN_NN bên dưới (khớp nguyên cụm) và các
+ *    mẫu có số (Nhà xưởng 84, Giai đoạn 7, 12 kết quả…). Chọn lại Tiếng Việt
+ *    thì trả về chữ gốc. Dữ liệu nhập tay (tên công ty, ghi chú) giữ nguyên.
+ *  • Thẻ Giới thiệu dùng bản dịch riêng trong Sheet DM_ThongTinKCN, nên
+ *    chỉ đồng bộ lựa chọn (gọi doiNgonNguKCN), không dịch lại.
+ *  • Bổ sung chữ mới: thêm 1 dòng vào TU_DIEN_NN: 'Tiếng Việt': ['English', '中文'].
+ ***********************************************************************/
+var NN_APP = 'vi';
+
+var TU_DIEN_NN = {
+  // Thanh tiêu đề, thẻ, bộ lọc
+  'Hệ thống tra cứu Nhà xưởng & Đất công nghiệp': ['Factory & Industrial Land Finder', '厂房及工业用地查询系统'],
+  'Giới thiệu KCN': ['About the IZ', '工业区介绍'],
+  'Giới thiệu': ['About', '介绍'],
+  'Bản đồ': ['Map', '地图'],
+  'Tra cứu': ['Search', '查询'],
+  'Khách': ['Guest', '访客'],
+  'Chế độ khách': ['Guest mode', '访客模式'],
+  'Nhấn để mở menu tài khoản': ['Account menu', '账户菜单'],
+  'Chế độ khách ▾': ['Guest mode ▾', '访客模式 ▾'],
+  'Tìm mã, tên nhà xưởng, khu vực…': ['Search factory, area…', '搜索厂房、区域…'],
+  'Tìm mã, tên, khách thuê, ngành nghề, số HĐ…': ['Search…', '搜索…'],
+  'Tìm theo mã, tên, khách thuê, ngành nghề, số hợp đồng, ghi chú; gõ có dấu hoặc không dấu': ['Search by name or area', '按名称或区域搜索'],
+  'Bộ lọc': ['Filters', '筛选'],
+  'Thêm bộ lọc': ['More filters', '更多筛选'],
+  'Xem kết quả': ['Show results', '查看结果'],
+  '✕ Xoá lọc': ['✕ Clear', '✕ 清除'],
+  'Xoá lọc': ['Clear', '清除'],
+  'Khu vực, cụm': ['Area', '区域'],
+  'Trạng thái': ['Status', '状态'],
+  'Loại hình': ['Type', '类型'],
+  '— Tất cả khu vực / cụm —': ['— All areas —', '— 全部区域 —'],
+  'Tất cả khu vực / cụm': ['All areas', '全部区域'],
+  '— Tất cả trạng thái —': ['— All statuses —', '— 全部状态 —'],
+  'Tất cả trạng thái': ['All statuses', '全部状态'],
+  '— Tất cả loại hình —': ['— All types —', '— 全部类型 —'],
+  'Tất cả loại hình': ['All types', '全部类型'],
+
+  // Trạng thái, loại hình
+  'Trống': ['Vacant', '空置'],
+  'Còn trống': ['Vacant', '空置'],
+  'CÒN TRỐNG': ['VACANT', '空置'],
+  'Đã thuê': ['Leased', '已租'],
+  'Đã cho thuê': ['Leased', '已租'],
+  'Đang đàm phán': ['Under negotiation', '洽谈中'],
+  'Sắp trống': ['Available soon', '即将空出'],
+  'Ngoài bộ lọc': ['Filtered out', '不符合筛选'],
+  'Nhà xưởng': ['Factory', '厂房'],
+  'NHÀ XƯỞNG': ['FACTORY', '厂房'],
+  'Đất cho thuê': ['Land for lease', '出租土地'],
+  'ĐẤT CHO THUÊ': ['LAND FOR LEASE', '出租土地'],
+  'Đất công nghiệp (bán/cho thuê)': ['Industrial land (sale/lease)', '工业用地（出售/出租）'],
+  'Đất công nghiệp': ['Industrial land', '工业用地'],
+  'Đất ở KDC': ['Residential land', '住宅用地'],
+  'Khu dân cư Tam An 1': ['Tam An 1 Residential Area', 'Tam An 1 住宅区'],
+  'Xem mặt bằng': ['View layout', '查看平面图'],
+
+  // Thẻ Bản đồ
+  'KCN Long Thành': ['Long Thanh IZ', '隆城工业区'],
+  'CCN Long Phước 1': ['Long Phuoc 1 IC', '隆福1工业集群'],
+  'Toàn cảnh KCN Long Thành': ['Long Thanh IZ overview', '隆城工业区全景'],
+  'Toàn cảnh CCN Long Phước 1': ['Long Phuoc 1 IC overview', '隆福1工业集群全景'],
+  '← Toàn cảnh': ['← Overview', '← 全景'],
+  'Toàn cảnh': ['Overview', '全景'],
+  'Tổng diện tích': ['Total area', '总面积'],
+  'Tỷ lệ lấp đầy': ['Occupancy', '入驻率'],
+  'Đến sân bay Long Thành': ['To Long Thanh Airport', '距隆城机场'],
+  'Đang còn trống': ['Currently vacant', '目前空置'],
+  'Quỹ đất còn trống': ['Available land', '可租土地'],
+  'Tất cả': ['All', '全部'],
+  'CỤM XƯỞNG:': ['FACTORY CLUSTERS:', '厂房组团：'],
+  'LÔ ĐẤT:': ['LAND PLOTS:', '地块：'],
+  'Còn trống hoàn toàn': ['Fully vacant', '全部空置'],
+  'Còn trống một phần': ['Partly vacant', '部分空置'],
+  'Đã lấp đầy': ['Fully leased', '已满租'],
+  'Chưa có dữ liệu': ['No data', '暂无数据'],
+  'Phóng to': ['Zoom in', '放大'],
+  'Thu nhỏ': ['Zoom out', '缩小'],
+  'Về toàn khung': ['Fit to view', '适应窗口'],
+  'Phóng to, thu nhỏ bản đồ': ['Map zoom', '地图缩放'],
+  'Chụm hai ngón hoặc bấm + để đọc tên lô rõ hơn': ['Pinch or tap + to read plot names', '双指缩放或点击 + 查看地块名称'],
+  'Danh sách đơn vị còn trống': ['Vacant units', '空置单位列表'],
+  'Xem các đơn vị Trống trong Tra cứu': ['See all vacant units in Search', '在查询中查看全部空置单位'],
+  'Hiện chưa có đơn vị còn trống trong khu vực này. Vui lòng liên hệ Bộ phận Kinh doanh – Tổng hợp để được tư vấn.':
+    ['No vacant units in this area at the moment. Please contact our Sales team for advice.', '该区域目前暂无空置单位，请联系销售部咨询。'],
+  'Bấm vào cụm xưởng (viền trắng đậm) để xem mặt bằng chi tiết. Bấm vào lô đất công nghiệp để xem thông tin ngay.':
+    ['Tap a factory cluster (thick white border) to see its layout. Tap a land plot to see its details.', '点击厂房组团（白色粗边）查看平面图，点击地块查看详情。'],
+  'Bấm vào nhà xưởng để xem chi tiết.': ['Tap a factory to see its details.', '点击厂房查看详情。'],
+
+  // Khung chi tiết
+  'Diện tích': ['Area', '面积'],
+  'Khu vực': ['Area', '区域'],
+  'Liên hệ': ['On request', '欢迎咨询'],
+  'Giá tham khảo': ['Indicative price', '参考价格'],
+  'Liên hệ tư vấn': ['Contact us', '联系咨询'],
+  'Brochure & Chia sẻ': ['Brochure & Share', '宣传册与分享'],
+  'Xem trong bảng': ['View in table', '在表格中查看'],
+  'Chỉ đường đến KCN': ['Directions to the IZ', '前往工业区路线'],
+  'Dẫn đường': ['Directions', '导航'],
+  'Xem vị trí': ['View location', '查看位置'],
+  'Thông tin chung': ['General information', '基本信息'],
+  'Khu vực / Cụm': ['Area / Cluster', '区域 / 组团'],
+  'Tài liệu đính kèm': ['Attachments', '附件'],
+  'Chi tiết': ['Details', '详情'],
+  'Đóng': ['Close', '关闭'],
+  'Đầu mối': ['Contact person', '联系人'],
+  'Di động': ['Mobile', '手机'],
+  'Điện thoại': ['Phone', '电话'],
+  'Email': ['Email', '电子邮箱'],
+
+  // Thẻ Tra cứu
+  'Mã': ['Code', '编号'],
+  'Tên nhà xưởng': ['Name', '名称'],
+  'Thao tác': ['Actions', '操作'],
+  'Xem chi tiết': ['View details', '查看详情'],
+  'Xem trên bản đồ': ['View on map', '在地图上查看'],
+  'Dẫn đường Google Maps': ['Google Maps directions', 'Google 地图导航'],
+  'Bấm để sắp xếp': ['Click to sort', '点击排序'],
+  'Không tìm thấy kết quả phù hợp.': ['No matching results.', '未找到符合条件的结果。']
+};
+
+// Mẫu có số / có tên riêng: [biểu thức, EN, 中文]
+var MAU_DICH_NN = [
+  [/^Nhà xưởng (\d+)$/, 'Factory $1', '厂房 $1'],
+  [/^NX (\d+)$/, 'Factory $1', '厂房 $1'],
+  [/^Giai đoạn ([\d +]+)$/, 'Phase $1', '第$1期'],
+  [/^(\d+)\/(\d+) trống$/, '$1/$2 vacant', '$1/$2 空置'],
+  [/^(\d+) kết quả$/, '$1 results', '$1 条结果'],
+  [/^(\d+) đơn vị$/, '$1 units', '$1 个单位'],
+  [/^Đang còn trống · (\d+) sắp trống$/, 'Vacant now · $1 available soon', '目前空置 · $1 个即将空出'],
+  [/^(.+) · (\d+) sắp trống$/, null, null],   // phạm vi · số sắp trống: dịch phần đầu
+  [/^Brochure \((\d+) tệp\)$/, 'Brochure ($1 files)', '宣传册（$1 个文件）'],
+  [/^Liên hệ tư vấn – (.+)$/, null, null],
+  [/^Nhắn Zalo (.+)$/, 'Message on Zalo $1', '通过 Zalo 联系 $1'],
+  [/^Cụm này có (\d+) đơn vị, (\d+) còn trống\.$/, 'This cluster has $1 units, $2 vacant.', '该组团共 $1 个单位，$2 个空置。'],
+  [/^Hiện có (\d+) cụm và (\d+) lô đất\.$/, '$1 clusters and $2 land plots.', '共 $1 个组团、$2 个地块。'],
+  [/^Xem chi tiết (.+)$/, 'View details $1', '查看详情 $1'],
+  [/^Xem (.+) trên bản đồ$/, 'View $1 on map', '在地图上查看 $1'],
+  [/^(.+) \((\d+)\)$/, null, null],   // nhãn kèm số đếm trong ngoặc: dịch phần nhãn
+  // Chú thích khi rê chuột lên cụm / lô trên bản đồ
+  [/^(.+?)( \([^)]*\))? — (\d+) đơn vị, (\d+) còn trống, (\d+) khớp bộ lọc hiện tại\s+\(bấm để xem mặt bằng\)$/,
+    function (k) { return dnNN_(k[1]) + (k[2] || '') + ' — ' + k[3] + ' units, ' + k[4] + ' vacant (tap to view layout)'; },
+    function (k) { return dnNN_(k[1]) + (k[2] || '') + ' — ' + k[3] + ' 个单位，' + k[4] + ' 个空置（点击查看平面图）'; }],
+  [/^(.+) — ([^—]+)$/,
+    function (k) { const b = dichChuoiNN_(k[2].trim()); return b ? dnNN_(k[1]) + ' — ' + b : null; },
+    function (k) { const b = dichChuoiNN_(k[2].trim()); return b ? dnNN_(k[1]) + ' — ' + b : null; }]
+];
+function dnNN_(s) { return dichChuoiNN_(String(s).trim()) || s; }
+
+var CHU_GOC_NN = new WeakMap();      // nút chữ → chữ tiếng Việt gốc
+var THUOC_TINH_NN = ['placeholder', 'aria-label', 'title', 'data-nhan'];
+var _dangDichNN = false, _henDichNN = 0, _quanSatNN = null;
+
+function chiSoNN_() { return NN_APP === 'en' ? 0 : (NN_APP === 'zh' ? 1 : -1); }
+
+/** Dịch một chuỗi tiếng Việt (đã bỏ khoảng trắng hai đầu); trả về null nếu không có bản dịch */
+function dichChuoiNN_(s) {
+  const i = chiSoNN_();
+  if (i < 0 || !s) return null;
+  if (TU_DIEN_NN[s]) return TU_DIEN_NN[s][i];
+  // Bỏ biểu tượng ở đầu (📞, 🚗, ▸ …) rồi thử lại
+  const m = s.match(/^([^0-9A-Za-zÀ-ỹ—–(]+)(.+)$/);
+  if (m && TU_DIEN_NN[m[2].trim()]) return m[1] + TU_DIEN_NN[m[2].trim()][i];
+  for (let k = 0; k < MAU_DICH_NN.length; k++) {
+    const mau = MAU_DICH_NN[k], kq = s.match(mau[0]);
+    if (!kq) continue;
+    if (typeof mau[1 + i] === 'function') { const kqHam = mau[1 + i](kq); if (kqHam !== null) return kqHam; continue; }
+    if (mau[1 + i] !== null) return s.replace(mau[0], mau[1 + i]);
+    // mẫu "phần đầu + phần sau": dịch phần chữ, giữ phần số
+    if (/sắp trống$/.test(s)) {
+      const dau = dichChuoiNN_(kq[1]) || kq[1];
+      return dau + (i === 0 ? ' · ' + kq[2] + ' available soon' : ' · ' + kq[2] + ' 个即将空出');
+    }
+    if (/^Liên hệ tư vấn – /.test(s)) {
+      return TU_DIEN_NN['Liên hệ tư vấn'][i] + ' – ' + (dichChuoiNN_(kq[1]) || kq[1]);
+    }
+    if (/\(\d+\)$/.test(s)) {
+      const nhan = dichChuoiNN_(kq[1]);
+      return nhan ? nhan + ' (' + kq[2] + ')' : null;
+    }
+  }
+  return null;
+}
+
+/** Chữ `moi` là một phần bản dịch trước đó (goc.dich) → trả về phần chữ Việt tương ứng, không thì null */
+function suyRaChuVietNN_(moi, goc) {
+  const loi = String(moi).trim();
+  if (!loi || goc.dich.indexOf(loi) < 0) return null;
+  const tim = function (s) {   // chữ Việt nằm trong goc.vi có bản dịch đúng bằng s
+    for (const k in TU_DIEN_NN) {
+      if (goc.vi.indexOf(k) >= 0 && (TU_DIEN_NN[k][0] === s || TU_DIEN_NN[k][1] === s)) return k;
+    }
+    return null;
+  };
+  const k = tim(loi) || tim(loi.replace(/^[^0-9A-Za-zÀ-ỹ\u4e00-\u9fff]+/, ''));
+  if (!k) return null;
+  const loiChu = loi.replace(/^[^0-9A-Za-zÀ-ỹ\u4e00-\u9fff]+/, '');
+  return String(moi).replace(loiChu, k);
+}
+
+function laVungKhongDichNN_(el) {
+  return !el || el.closest('#tab-gioiThieu, #tab-congViec, #manHinhTai, script, style, textarea, [contenteditable="true"], .khong-dich');
+}
+
+/** Dịch (hoặc trả về tiếng Việt) toàn bộ chữ giao diện bên trong `goc` */
+function apDungNN_(goc) {
+  goc = goc || document.body;
+  if (!goc) return;
+  _dangDichNN = true;
+  const viet = (NN_APP === 'vi');
+  const di = document.createTreeWalker(goc, NodeFilter.SHOW_TEXT, null);
+  const ds = [];
+  while (di.nextNode()) ds.push(di.currentNode);
+  ds.forEach(function (n) {
+    if (laVungKhongDichNN_(n.parentElement)) return;
+    // Chữ còn biểu tượng emoji sắp được đổi thành icon (Script.html, quetEmojiV5_) → để lượt sau dịch,
+    // vì bước đổi icon tạo nút chữ mới từ chữ hiện tại
+    if (typeof MAU_EMOJI_V5 !== 'undefined' && !viet) {
+      const coEmoji = MAU_EMOJI_V5.test(n.nodeValue); MAU_EMOJI_V5.lastIndex = 0;
+      if (coEmoji && !CHU_GOC_NN.has(n)) return;
+    }
+    let goc0 = CHU_GOC_NN.get(n);
+    if (goc0 !== undefined && n.nodeValue !== goc0.dich) {
+      // Mã vừa ghi chữ mới. Nếu chữ mới chỉ là bản dịch bị cắt bớt (VD bỏ biểu tượng ở đầu)
+      // thì suy ra chữ Việt tương ứng; còn lại coi chữ mới là chữ Việt gốc.
+      const vi2 = suyRaChuVietNN_(n.nodeValue, goc0);
+      CHU_GOC_NN.delete(n);
+      goc0 = vi2 !== null ? { vi: vi2, dich: n.nodeValue } : undefined;
+    }
+    const vi = goc0 ? goc0.vi : n.nodeValue;
+    if (viet) { if (goc0) { n.nodeValue = goc0.vi; CHU_GOC_NN.delete(n); } return; }
+    const t = vi.trim();
+    if (!t) return;
+    const d = dichChuoiNN_(t);
+    if (d === null) return;
+    const moi = vi.replace(t, d);
+    if (n.nodeValue !== moi) n.nodeValue = moi;
+    CHU_GOC_NN.set(n, { vi: vi, dich: moi });
+  });
+  goc.querySelectorAll('[placeholder],[aria-label],[title],[data-nhan]').forEach(function (el) {
+    if (laVungKhongDichNN_(el)) return;
+    THUOC_TINH_NN.forEach(function (tt) {
+      if (!el.hasAttribute(tt)) return;
+      const khoa = 'data-nnvi-' + tt.replace(/[^a-z]/g, '');
+      let vi = el.getAttribute(khoa);
+      if (vi !== null && el.getAttribute(tt) !== el.getAttribute(khoa + '-dich')) vi = null;   // mã đã đổi giá trị
+      if (vi === null) vi = el.getAttribute(tt);
+      if (viet) {
+        if (el.hasAttribute(khoa)) { el.setAttribute(tt, vi); el.removeAttribute(khoa); el.removeAttribute(khoa + '-dich'); }
+        return;
+      }
+      const d = dichChuoiNN_(String(vi).trim());
+      if (d === null) return;
+      el.setAttribute(khoa, vi); el.setAttribute(khoa + '-dich', d); el.setAttribute(tt, d);
+    });
+  });
+  if (_quanSatNN) _quanSatNN.takeRecords();
+  _dangDichNN = false;
+  // Nhãn trên bản đồ đổi độ dài → tính lại cỡ chữ cho vừa lô
+  if (typeof capNhatNhanBD_ === 'function') capNhatNhanBD_();
+}
+
+function henDichNN_() {
+  if (NN_APP === 'vi' || _dangDichNN || _henDichNN) return;
+  _henDichNN = requestAnimationFrame(function () { _henDichNN = 0; apDungNN_(); });
+}
+
+/** Đổi ngôn ngữ cả app. `tuGioiThieu` = gọi từ nút ngôn ngữ của thẻ Giới thiệu */
+function doiNgonNguApp(nn, tuGioiThieu) {
+  if (['vi', 'en', 'zh'].indexOf(nn) < 0) return;
+  NN_APP = nn;
+  try { localStorage.setItem('nnApp', nn); } catch (e) {}
+  document.documentElement.lang = (nn === 'zh') ? 'zh-CN' : nn;
+  document.querySelectorAll('.chon-nn-app button').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.dataset.nn === nn));
+  });
+  if (!tuGioiThieu && typeof doiNgonNguKCN === 'function' && typeof NN_KCN !== 'undefined' && NN_KCN !== nn) {
+    doiNgonNguKCN(nn);
+  }
+  apDungNN_();
+  if (typeof MA_DANG_MO !== 'undefined' && MA_DANG_MO && typeof dienGiaThamKhao_ === 'function'
+      && typeof panelDangMo_ === 'function' && panelDangMo_()) {
+    const nx = timNhaXuong(MA_DANG_MO);
+    if (nx && coGiaThamKhao_(nx)) dienGiaThamKhao_(nx);
+  }
+}
+
+(function khoiTaoNN_() {
+  const dau = document.querySelector('.thanh-tren .thong-tin-nguoi-dung');
+  if (dau && !document.querySelector('.chon-nn-app')) {
+    const hop = document.createElement('div');
+    hop.className = 'chon-nn-app khong-dich';
+    hop.setAttribute('role', 'group');
+    hop.setAttribute('aria-label', 'Ngôn ngữ / Language / 语言');
+    hop.innerHTML = '<button type="button" data-nn="vi" aria-pressed="true" lang="vi" title="Tiếng Việt">VI</button>'
+                  + '<button type="button" data-nn="en" aria-pressed="false" lang="en" title="English">EN</button>'
+                  + '<button type="button" data-nn="zh" aria-pressed="false" lang="zh" title="中文">中</button>';
+    hop.querySelectorAll('button').forEach(function (b) {
+      b.onclick = function () { doiNgonNguApp(b.dataset.nn); };
+    });
+    dau.appendChild(hop);
+  }
+  // Thẻ Giới thiệu đổi ngôn ngữ → cả app đổi theo
+  if (typeof doiNgonNguKCN === 'function' && !doiNgonNguKCN._daBocNN) {
+    const goc = doiNgonNguKCN;
+    doiNgonNguKCN = function (nn) { goc(nn); if (NN_APP !== nn) doiNgonNguApp(nn, true); };
+    doiNgonNguKCN._daBocNN = true;
+  }
+  // Theo dõi cả trang (kể cả khung chi tiết, hộp liên hệ gắn thẳng vào body)
+  _quanSatNN = new MutationObserver(function () { if (!_dangDichNN) henDichNN_(); });
+  _quanSatNN.observe(document.body, { childList: true, subtree: true, characterData: true });
+  let daLuu = 'vi';
+  try { daLuu = localStorage.getItem('nnApp') || 'vi'; } catch (e) {}
+  if (daLuu !== 'vi') doiNgonNguApp(daLuu);
+})();
+</script>

@@ -2207,6 +2207,7 @@ function moPanelChiTiet(ma) {
   html += '<div class="o-chi-so-panel">'
         +   '<div><span>Diện tích</span><b>' + (dtChinh ? _escHTML(dtChinh) : 'Liên hệ') + '</b></div>'
         +   '<div><span>Khu vực</span><b>' + _escHTML(_tenCum(nx.MaCum) || nx.MaCum || '—') + '</b></div>'
+        +   (coGiaThamKhao_(nx) ? '<div class="o-gia-tham-khao" id="oGiaThamKhao"><span>Giá tham khảo</span><b>…</b></div>' : '')
         + '</div>';
 
   // --- THANH THAO TÁC NHANH — luôn nằm đầu panel, không cần cuộn ---
@@ -2245,8 +2246,9 @@ function moPanelChiTiet(ma) {
 
   // --- Thông tin chung (nhận diện vị trí) ---
   html += '<div class="tieu-de-nhom">Thông tin chung</div>';
-  html += dongTT('Mã đơn vị',        nx.MaDonVi);
-  html += dongTT('Khu vực / Cụm',    nx.MaCum);
+  // ★ V6.2: khách không cần mã nội bộ (mã đang chưa thống nhất: GD7-84, GD1_2NX17, Framas1…)
+  if (!laKhach()) html += dongTT('Mã đơn vị', nx.MaDonVi);
+  html += dongTT('Khu vực / Cụm',    laKhach() ? (_tenCum(nx.MaCum) || nx.MaCum) : nx.MaCum);
   html += dongTT('Loại hình',        nx.LoaiHinh);
   html += dongTT('Diện tích đất',    dinhDangSo(nx.DienTichDat, 'm²'));
   html += dongTT('DT xây dựng',      dinhDangSo(nx.DienTichXayDung, 'm²'));
@@ -2407,6 +2409,7 @@ function moPanelChiTiet(ma) {
   if (thanPanel) thanPanel.scrollTop = 0;
 
   panelHieuUngMo_();
+  if (coGiaThamKhao_(nx)) dienGiaThamKhao_(nx);   // ★ V6.2
 }
 
 /* ================================================================
@@ -3473,6 +3476,45 @@ function linkDienThoai_(so) {
   return d ? 'tel:' + d : '';
 }
 
+/***********************************************************************
+ * ★ V6.2 — GIÁ THAM KHẢO TRONG KHUNG CHI TIẾT
+ *  Đơn vị còn trống / sắp trống chưa có giá riêng → hiện giá chào chung
+ *  từ DM_ThongTinKCN (Sheet đổi giá là app đổi theo, không ghi cứng).
+ *  Nhà xưởng trống: giá xưởng xây mới (ThuTu 410); sắp trống: giá xưởng
+ *  đã qua sử dụng (420); đất: giá thuê lại đất (510).
+ ***********************************************************************/
+function coGiaThamKhao_(nx) {
+  const tt = String((nx && nx.TrangThai) || '').trim();
+  return tt === 'Trống' || tt === 'Sắp trống';
+}
+
+function dienGiaThamKhao_(nx) {
+  const maKCN = (typeof maKcnCuaNx_ === 'function') ? maKcnCuaNx_(nx) : 'LT';
+  const laDat = laLoaiDat(nx);
+  const thuTu = laDat ? 510 : (String(nx.TrangThai).trim() === 'Sắp trống' ? 420 : 410);
+  const ma = MA_DANG_MO;
+  napTTKCN_(function (tt) {
+    const o = document.getElementById('oGiaThamKhao');
+    if (!o || MA_DANG_MO !== ma) return;
+    const ds = dongTTKCN_(tt, maKCN);
+    const d = ds.filter(function (x) { return x.thuTu === thuTu; })[0]
+           || ds.filter(function (x) { return x.maNhom === (laDat ? 'DATTHUE' : 'NHAXUONG') && x.icon === '💵'; })[0];
+    if (!d) { o.remove(); return; }
+    const nn = (typeof NN_APP !== 'undefined' && d.giaTri[NN_APP]) ? NN_APP : 'vi';
+    o.querySelector('b').textContent = d.giaTri[nn];
+    o.title = 'Giá chào chung, chưa gồm thuế GTGT; giá thực tế theo thoả thuận';
+  });
+}
+
+/** Tách số di động từ dòng "Đầu mối" (vd "Bà … – 0986 942 589 – email") */
+function tachDiDong_(chuoi) {
+  const m = String(chuoi || '').match(/(?:\(\+84\)|\+84|0)\s?\d{2,3}[\s.]?\d{3}[\s.]?\d{3,4}/);
+  if (!m) return '';
+  let so = m[0].replace(/[^\d]/g, '');
+  if (/^84/.test(so)) so = '0' + so.slice(2);
+  return /^0\d{9}$/.test(so) ? so : '';
+}
+
 /** Hộp liên hệ tư vấn cho khách: đầu mối, điện thoại, email (theo DM_ThongTinKCN) */
 function moLienHeTuVan_(ma) {
   const nx = timNhaXuong(ma);
@@ -3484,7 +3526,17 @@ function moLienHeTuVan_(ma) {
     };
     const dauMoi = lay('📞'), dt = lay('☎️'), email = lay('✉️');
     const dong = [];
-    if (dauMoi) dong.push({ nhan: 'Đầu mối', giaTri: dauMoi.giaTri.vi });
+    if (dauMoi) {
+      // ★ V6.2: số di động bấm gọi được + nút Zalo; dòng đầu mối chỉ còn tên
+      const diDong = tachDiDong_(dauMoi.giaTri.vi);
+      const ten = String(dauMoi.giaTri.vi).split(/\s+[–-]\s+/)[0];
+      dong.push({ nhan: 'Đầu mối', giaTri: diDong ? ten : dauMoi.giaTri.vi });
+      if (diDong) {
+        const hienSo = diDong.replace(/^(\d{4})(\d{3})(\d{3})$/, '$1 $2 $3');
+        dong.push({ nhan: 'Di động', giaTri: hienSo, link: 'tel:' + diDong });
+        dong.push({ nhan: 'Zalo', giaTri: 'Nhắn Zalo ' + hienSo, link: 'https://zalo.me/' + diDong, ngoai: true });
+      }
+    }
     if (dt)     dong.push({ nhan: 'Điện thoại', giaTri: dt.giaTri.vi, link: linkDienThoai_(dt.giaTri.vi) });
     if (email)  dong.push({ nhan: 'Email', giaTri: email.giaTri.vi, link: 'mailto:' + email.giaTri.vi
                             + '?subject=' + encodeURIComponent('Tư vấn thuê ' + ((nx && (nx.TenNhaXuong || nx.MaDonVi)) || '')) });
@@ -3510,7 +3562,8 @@ function hienHopLienHe_(tieuDe, dong) {
   lop.innerHTML = '<div class="hop-v5 hop-lien-he"><h3>' + _escHTML(tieuDe) + '</h3>'
     + dong.map(function (d) {
         return '<div class="lh-dong"><span class="lh-nhan">' + _escHTML(d.nhan) + '</span>'
-             + (d.link ? '<a href="' + _escHTML(d.link) + '">' + _escHTML(d.giaTri) + '</a>'
+             + (d.link ? '<a href="' + _escHTML(d.link) + '"'
+                         + (d.ngoai ? ' target="_blank" rel="noopener" class="lh-zalo"' : '') + '>' + _escHTML(d.giaTri) + '</a>'
                        : '<span>' + _escHTML(d.giaTri) + '</span>')
              + '</div>';
       }).join('')
